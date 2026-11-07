@@ -9,7 +9,8 @@ import { itemDay, matchesDateFilter, monthCounts, type DateFilter } from '../lib
 // Value math lives in one tested module (src/lib/collectionValue.ts) so the home
 // summary, this page and the daily snapshot can never drift apart on what a card
 // is worth.
-import { toTwd, estValue, valueChange } from '../lib/collectionValue';
+import { toTwd, estValue, valueChange, itemChangesByHistory } from '../lib/collectionValue';
+import { usePriceHistory } from '../lib/usePriceHistory';
 import { useValueSnapshots } from '../lib/useValueSnapshots';
 import { fetchCardPrice, fetchFxJpyToTwd, type CardPrice } from '../lib/pricing';
 import { findMergeCandidates, findDuplicateGroups, planMerge } from '../lib/mergeCandidates';
@@ -49,12 +50,12 @@ const setKeyOf = (i: { setName: string }): string => productForSetName(i.setName
 
 const SORT_LABELS: Record<SortKey, string> = {
   value: '現估市值',
-  pnl: '損益',
+  pnl: '近7日漲跌',
   name: '名稱',
   date: '入手日期',
 };
 
-// pnlOf() returns null throughout the public build, which would make 損益 a
+// pnlOf() returns null throughout the public build, which would make 漲跌 a
 // sort that does nothing.
 const SORT_KEYS = (Object.keys(SORT_LABELS) as SortKey[])
   .filter(k => !(IS_DEMO && k === 'pnl'));
@@ -62,6 +63,7 @@ const SORT_KEYS = (Object.keys(SORT_LABELS) as SortKey[])
 export function Collection() {
   const { items: allItems, deletedItems: allDeletedItems, loading, addItem, updateItem, deleteItem, restoreItem, purgeItem } = useCollection();
   const { snapshots } = useValueSnapshots();
+  const { points: pricePoints } = usePriceHistory();
   // Whose collection is on screen. The account is shared, so this is a view
   // filter and nothing more — it decides which cards are listed, which total is
   // shown, and which tab a newly added card is filed under.
@@ -131,22 +133,19 @@ export function Collection() {
   // the new price the moment a per-card refresh writes one.
   const detailItem = detailId ? (items.find(i => i.id === detailId) ?? null) : null;
 
-  // Per-item value change (損益) in TWD: live market price vs. the user's
-  // recorded estimate (現估價) — only defined when we have BOTH, otherwise null
-  // (no baseline to compare against). Quantity-aware.
+  // Per-card change over the last 7 days, against the daily per-card price
+  // history (same baseline as Home's 漲跌榜). It used to be live market vs.
+  // 現估價, a manual one-off guess that made badges read like −59.7% on a card
+  // that hadn't moved. Null when the card has no priced row on the baseline day.
+  const weekItemChanges = useMemo(
+    () => itemChangesByHistory(items, pricePoints, fxRate, { days: 7 }),
+    [items, pricePoints, fxRate],
+  );
   const pnlOf = (i: CollectionItem): { diff: number; pct: number } | null => {
-    // Not in the public build. 損益 compares the live market price against
-    // 現估價, a manual field only a handful of cards carry, so the few badges
-    // that do render read like +7647% — fine for the owner, who knows the
-    // baseline is one old guess, and unreadable for a stranger. The market
-    // price itself, which is the part worth showing, stays.
     if (IS_DEMO) return null;
-    if (i.marketPrice == null || i.currentValue == null) return null;
-    const market = toTwd(i.marketPrice, i.marketPriceCurrency === 'TWD' ? 'TWD' : 'JPY', fxRate);
-    const base = toTwd(i.currentValue, 'JPY', fxRate);
-    if (base <= 0) return null;
-    return { diff: (market - base) * i.quantity, pct: (market - base) / base * 100 };
+    return weekItemChanges?.byItem.get(i.id) ?? null;
   };
+  const changeDays = weekItemChanges?.days ?? 7;
 
   // Rows already in this tab that are the same product split across several
   // entries. The add-time prompt can't catch these — they were split before it
@@ -224,7 +223,7 @@ export function Collection() {
 
     rows.sort((a, b) => sortDir === 'asc' ? cmp(a, b) : -cmp(a, b));
     return rows;
-  }, [items, filterType, fEdition, fSet, fRarity, fGraded, fCondition, fPrice, fDate, query, sortKey, sortDir, fxRate]);
+  }, [items, filterType, fEdition, fSet, fRarity, fGraded, fCondition, fPrice, fDate, query, sortKey, sortDir, fxRate, weekItemChanges]);
 
   const filtersActive = filterType !== 'all' || fEdition !== 'all' || fSet !== 'all' || fRarity !== 'all'
     || fGraded !== 'all' || fCondition !== 'all' || fPrice !== 'all' || fDate.kind !== 'all' || query.trim() !== '';
@@ -1223,6 +1222,7 @@ export function Collection() {
                         {acquired ? <span>入手 {acquired.replace(/-/g, '/')}</span> : <span />}
                         {diff != null && (
                           <span className={cn(diff >= 0 ? 'text-emerald-500/80' : 'text-red-400/80')}>
+                            <span className="text-slate-500">{changeDays}日 </span>
                             {diff >= 0 ? '+' : ''}NT${Math.round(diff).toLocaleString()}
                           </span>
                         )}
@@ -1360,6 +1360,7 @@ export function Collection() {
             est={estValue(detailItem)}
             diff={pnlOf(detailItem)?.diff ?? null}
             diffPct={pnlOf(detailItem)?.pct ?? null}
+            changeDays={changeDays}
             readOnly={IS_DEMO}
             pricing={pricingId === detailItem.id}
             priceMsg={priceMsg}

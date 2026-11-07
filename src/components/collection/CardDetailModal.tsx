@@ -28,6 +28,7 @@ export function CardDetailModal({
   est,
   diff,
   diffPct,
+  changeDays,
   onClose,
   onEdit,
   onDelete,
@@ -41,6 +42,7 @@ export function CardDetailModal({
   est: { amount: number; currency: 'JPY' | 'TWD' } | null;
   diff: number | null;
   diffPct: number | null;
+  changeDays: number;
   onClose: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -107,6 +109,7 @@ export function CardDetailModal({
                   'inline-flex items-center gap-0.5 text-[11px] font-black',
                   diffPct >= 0 ? 'text-emerald-500' : 'text-red-400',
                 )}>
+                  <span className="mr-1 font-bold text-slate-500">近 {changeDays} 日</span>
                   {diffPct >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
                   {diffPct >= 0 ? '+' : ''}{diffPct.toFixed(1)}%
                   {diff != null && (

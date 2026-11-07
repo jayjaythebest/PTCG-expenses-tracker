@@ -176,39 +176,37 @@ export interface MoverWindow {
   movers: ValueMover[];
 }
 
-// The biggest movers measured against recorded history — the real "這張卡漲跌了
-// 多少", as opposed to topMoversTwd's comparison against a static estimate.
-// Returns null when history is too young to compare, so callers can fall back.
-export function topMoversByHistory(
+export interface ItemChange {
+  diff: number; // TWD, quantity-aware
+  base: number; // TWD baseline, quantity-aware
+  pct: number;
+}
+
+// Every card's change since the shared baseline day (see moverBaselineDate).
+// Cards with no priced row on that day are absent: they weren't held or priced
+// then, so there is nothing honest to compare against.
+export function itemChangesByHistory(
   items: CollectionItem[],
   points: ItemPricePoint[],
   rate: number,
-  { days = 7, limit = 3, now = new Date() }: { days?: number; limit?: number; now?: Date } = {},
-): MoverWindow | null {
+  { days = 7, now = new Date() }: { days?: number; now?: Date } = {},
+): { baselineDate: string; days: number; byItem: Map<string, ItemChange> } | null {
   const baselineDate = moverBaselineDate(points, days, now);
   if (!baselineDate) return null;
 
-  // Each card's recorded value on the baseline day.
   const baseByItem = new Map<string, number>();
   for (const p of points) {
     if (p.date === baselineDate) baseByItem.set(p.itemId, p.unitTwd);
   }
 
-  const movers: ValueMover[] = [];
+  const byItem = new Map<string, ItemChange>();
   for (const i of items) {
     const unitBase = baseByItem.get(i.id);
-    if (unitBase == null || unitBase <= 0) continue; // not held / not priced then
+    if (unitBase == null || unitBase <= 0) continue;
     const est = estValue(i);
     if (!est) continue;
-    const unitNow = toTwd(est.amount, est.currency, rate);
-    const unitDiff = unitNow - unitBase;
-    if (unitDiff === 0) continue;
-    movers.push({
-      id: i.id,
-      name: i.name,
-      setName: i.setName,
-      imageUrl: i.imageUrl,
-      quantity: i.quantity,
+    const unitDiff = toTwd(est.amount, est.currency, rate) - unitBase;
+    byItem.set(i.id, {
       diff: unitDiff * i.quantity,
       base: unitBase * i.quantity,
       pct: (unitDiff / unitBase) * 100,
@@ -225,5 +223,32 @@ export function topMoversByHistory(
         / 86_400_000,
     ),
   );
-  return { baselineDate, days: elapsed, movers: rankMovers(movers, limit) };
+  return { baselineDate, days: elapsed, byItem };
+}
+
+// The biggest movers measured against recorded history — the real "這張卡漲跌了
+// 多少", as opposed to topMoversTwd's comparison against a static estimate.
+// Returns null when history is too young to compare, so callers can fall back.
+export function topMoversByHistory(
+  items: CollectionItem[],
+  points: ItemPricePoint[],
+  rate: number,
+  { days = 7, limit = 3, now = new Date() }: { days?: number; limit?: number; now?: Date } = {},
+): MoverWindow | null {
+  const changes = itemChangesByHistory(items, points, rate, { days, now });
+  if (!changes) return null;
+  const movers: ValueMover[] = [];
+  for (const i of items) {
+    const c = changes.byItem.get(i.id);
+    if (!c || c.diff === 0) continue;
+    movers.push({
+      id: i.id,
+      name: i.name,
+      setName: i.setName,
+      imageUrl: i.imageUrl,
+      quantity: i.quantity,
+      ...c,
+    });
+  }
+  return { baselineDate: changes.baselineDate, days: changes.days, movers: rankMovers(movers, limit) };
 }
