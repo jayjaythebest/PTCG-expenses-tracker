@@ -1,40 +1,23 @@
-import { useEffect, useState } from 'react';
-import { Flame, CalendarDays, Package, Layers } from 'lucide-react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Flame } from 'lucide-react';
 import { apiFetch } from '../lib/apiFetch';
-import { cn } from '../lib/utils';
+import { relativeTime } from '../lib/utils';
 
-// Home's 市場動態 card, fed by /api/market (SNKRDUNK 人気ランキング + the
-// official product list). Read-only market context — nothing here touches the
-// collection.
+// Home's 市場動態 card: a short written brief from /api/market — what releases
+// next in Japan and Taiwan, how to pre-order, what's hot and why. The endpoint
+// has Gemini (with Google Search) write it; when no model answers, the card
+// words the raw lists itself so it still says something.
 
-interface HotItem {
-  rank: number;
-  id: string;
-  name: string;
-  priceJpy: number | null;
-  imageUrl: string | null;
-  url: string;
-}
-
-interface Release {
-  title: string;
-  type: string;
-  releaseDate: string;
-  price: string;
-  imageUrl: string | null;
-  url: string | null;
-}
+interface HotItem { rank: number; name: string; priceJpy: number | null }
+interface Release { title: string; releaseDate: string }
+interface TwRelease { name: string; releaseDate: string }
 
 interface MarketData {
+  brief: { text: string; sources: { title: string; url: string }[] } | null;
   hot: { singles: HotItem[]; boxes: HotItem[] };
   releases: Release[];
-}
-
-type HotTab = 'singles' | 'boxes';
-
-function todayIso(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  twReleases: TwRelease[];
+  fetchedAt: string;
 }
 
 function daysUntil(iso: string): number {
@@ -43,10 +26,75 @@ function daysUntil(iso: string): number {
   return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000);
 }
 
+const md = (iso: string) => iso.slice(5).replace('-', '/');
+
+// The same three sections the model writes, built from the lists alone.
+function fallbackText(d: MarketData): string {
+  const soon = (rows: { name: string; date: string }[], where: string) =>
+    rows
+      .filter(r => daysUntil(r.date) >= 0)
+      .map(r => `- **${daysUntil(r.date)} 天後（${md(r.date)}）**${where}發售 ${r.name}`);
+  const lines = [
+    '### 即將發售',
+    ...soon(d.releases.map(r => ({ name: r.title, date: r.releaseDate })), '日本'),
+    ...soon(d.twReleases.map(r => ({ name: r.name, date: r.releaseDate })), '台灣'),
+    '### 現在什麼最夯',
+    ...d.hot.boxes.slice(0, 2).map(h => `- 盒裝：${h.name}${h.priceJpy ? `（¥${h.priceJpy.toLocaleString()}）` : ''}`),
+    ...d.hot.singles.slice(0, 3).map(h => `- 單卡：${h.name}${h.priceJpy ? `（¥${h.priceJpy.toLocaleString()}）` : ''}`),
+  ];
+  return lines.join('\n');
+}
+
+// **bold** only — the prompt asks for nothing richer.
+function inline(text: string): ReactNode {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith('**') && part.endsWith('**')
+      ? <b key={i} className="font-black text-slate-100">{part.slice(2, -2)}</b>
+      : <Fragment key={i}>{part}</Fragment>,
+  );
+}
+
+function Brief({ text }: { text: string }) {
+  const blocks: ReactNode[] = [];
+  let bullets: string[] = [];
+  const flush = () => {
+    if (!bullets.length) return;
+    blocks.push(
+      <ul key={blocks.length} className="space-y-1">
+        {bullets.map((b, i) => (
+          <li key={i} className="flex gap-1.5">
+            <span className="mt-[7px] shrink-0 w-1 h-1 rounded-full bg-poke-accent/70" />
+            <span>{inline(b)}</span>
+          </li>
+        ))}
+      </ul>,
+    );
+    bullets = [];
+  };
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (/^#{1,4}\s/.test(line)) {
+      flush();
+      blocks.push(
+        <h3 key={blocks.length} className="pt-1 text-[12px] font-black text-poke-accent">
+          {line.replace(/^#+\s*/, '')}
+        </h3>,
+      );
+    } else if (/^[-*•]\s/.test(line)) {
+      bullets.push(line.replace(/^[-*•]\s+/, ''));
+    } else {
+      flush();
+      blocks.push(<p key={blocks.length}>{inline(line)}</p>);
+    }
+  }
+  flush();
+  return <div className="mt-3 space-y-2 text-[13px] leading-relaxed text-slate-300">{blocks}</div>;
+}
+
 export function MarketTrends() {
   const [data, setData] = useState<MarketData | null>(null);
   const [failed, setFailed] = useState(false);
-  const [tab, setTab] = useState<HotTab>('singles');
 
   useEffect(() => {
     let alive = true;
@@ -59,123 +107,37 @@ export function MarketTrends() {
 
   if (failed) return null;
 
-  const hot = data?.hot[tab] ?? [];
-  const today = todayIso();
-
   return (
     <div className="poke-card p-5">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-black text-slate-100 flex items-center gap-1.5">
-          <Flame className="w-4 h-4 text-poke-accent" /> 市場動態
-        </h2>
-        <div className="flex rounded-lg bg-white/5 border border-white/10 p-0.5 text-[11px] font-black">
-          {(['singles', 'boxes'] as const).map(t => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={cn(
-                'px-2 py-0.5 rounded-md transition-colors',
-                tab === t ? 'bg-poke-accent text-slate-900' : 'text-slate-400 hover:text-slate-200',
-              )}
-            >
-              {t === 'singles' ? '單卡' : '盒裝'}
-            </button>
-          ))}
-        </div>
-      </div>
-      <p className="text-xs text-slate-400 mt-0.5">SNKRDUNK 人氣排行</p>
+      <h2 className="text-sm font-black text-slate-100 flex items-center gap-1.5">
+        <Flame className="w-4 h-4 text-poke-accent" /> 市場動態
+      </h2>
 
       {!data ? (
-        <div className="mt-3 space-y-1.5">
-          {Array.from({ length: 3 }, (_, i) => (
-            <div key={i} className="h-12 rounded-xl bg-white/5 animate-pulse" />
+        <div className="mt-3 space-y-2">
+          <p className="text-xs text-slate-500">整理日本／台灣市場資訊中…</p>
+          {[90, 75, 85, 60].map(w => (
+            <div key={w} className="h-3 rounded bg-white/5 animate-pulse" style={{ width: `${w}%` }} />
           ))}
         </div>
-      ) : hot.length === 0 ? (
-        <p className="mt-3 text-xs text-slate-500">暫時抓不到排行</p>
       ) : (
-        <ol className="mt-3 space-y-1.5">
-          {hot.map(h => (
-            <li key={h.id}>
-              <a
-                href={h.url}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-2.5 rounded-xl bg-white/5 border border-white/10 p-2 hover:border-white/20"
-              >
-                <span className={cn(
-                  'shrink-0 w-4 text-center text-xs font-black',
-                  h.rank <= 3 ? 'text-amber-300' : 'text-slate-500',
-                )}>
-                  {h.rank}
-                </span>
-                {h.imageUrl ? (
-                  <img
-                    src={h.imageUrl}
-                    alt=""
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="shrink-0 w-11 h-9 object-contain"
-                  />
-                ) : (
-                  <span className="shrink-0 w-11 h-9 rounded bg-white/5 flex items-center justify-center">
-                    {tab === 'singles' ? <Layers className="w-3.5 h-3.5 text-slate-500" /> : <Package className="w-3.5 h-3.5 text-slate-500" />}
-                  </span>
-                )}
-                <p className="min-w-0 flex-1 text-xs font-bold text-slate-100 line-clamp-2">{h.name}</p>
-                <span className="shrink-0 text-xs font-black text-slate-200">
-                  {h.priceJpy != null ? `¥${h.priceJpy.toLocaleString()}` : '—'}
-                </span>
-              </a>
-            </li>
-          ))}
-        </ol>
-      )}
-
-      {data && data.releases.length > 0 && (
         <>
-          <h3 className="mt-4 mb-1.5 text-[11px] font-black text-slate-300 flex items-center gap-1">
-            <CalendarDays className="w-3.5 h-3.5 text-poke-accent" /> 新品發售（官方）
-          </h3>
-          <ul className="space-y-1.5">
-            {data.releases.map(r => {
-              const upcoming = r.releaseDate >= today;
-              const left = daysUntil(r.releaseDate);
-              const body = (
-                <>
-                  {r.imageUrl ? (
-                    <img src={r.imageUrl} alt="" loading="lazy" className="shrink-0 w-11 h-11 rounded object-cover bg-white/5" />
-                  ) : (
-                    <span className="shrink-0 w-11 h-11 rounded bg-white/5 flex items-center justify-center">
-                      <Package className="w-3.5 h-3.5 text-slate-500" />
-                    </span>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-slate-100 truncate">{r.title}</p>
-                    <p className="text-[11px] text-slate-400 truncate">
-                      {r.releaseDate.replace(/-/g, '/')}{r.price ? ` · ${r.price}` : ''}
-                    </p>
-                  </div>
-                  <span className={cn(
-                    'shrink-0 text-[10px] font-black px-1.5 py-0.5 rounded-full',
-                    upcoming ? 'text-amber-200 bg-amber-500/15' : 'text-slate-400 bg-white/10',
-                  )}>
-                    {upcoming ? (left === 0 ? '今天發售' : `${left} 天後`) : '已發售'}
-                  </span>
-                </>
-              );
-              const cls = 'flex items-center gap-2.5 rounded-xl bg-white/5 border border-white/10 p-2';
-              return (
-                <li key={`${r.title}-${r.releaseDate}`}>
-                  {r.url ? (
-                    <a href={r.url} target="_blank" rel="noreferrer" className={cn(cls, 'hover:border-white/20')}>{body}</a>
-                  ) : (
-                    <div className={cls}>{body}</div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <Brief text={data.brief?.text ?? fallbackText(data)} />
+          <p className="mt-3 text-[10px] text-slate-500">
+            {data.brief ? 'AI 整理自 SNKRDUNK 排行、官方商品資訊與網路搜尋' : 'SNKRDUNK 排行與官方發售資訊'}
+            {' · '}{relativeTime(data.fetchedAt)}
+            {data.brief?.sources.length ? (
+              <>
+                {' · 來源：'}
+                {data.brief.sources.slice(0, 3).map((s, i) => (
+                  <Fragment key={s.url}>
+                    {i > 0 && '、'}
+                    <a href={s.url} target="_blank" rel="noreferrer" className="underline hover:text-slate-300">{s.title}</a>
+                  </Fragment>
+                ))}
+              </>
+            ) : null}
+          </p>
         </>
       )}
     </div>

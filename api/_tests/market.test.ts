@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseSnkrdunkRanking, parseJaDate, toReleases } from '../market';
+import { parseSnkrdunkRanking, parseJaDate, toReleases, toTwReleases } from '../market';
 
 const tile = (id: string, label: string, src = `https://cdn.snkrdunk.com/upload_bg_removed/${id}.webp?size=m`) =>
   `<a href="https://snkrdunk.com/apparels/${id}" class="x_productTile" aria-label="${label}"><div><img alt="" width="95" src="${src}"/></div></a>`;
@@ -51,5 +51,18 @@ describe('toReleases', () => {
     expect(r[0].imageUrl).toBe('https://www.pokemon-card.com/products/2026/images/h.jpg');
     expect(r[1].url).toBe('https://www.30th.pokemon-card.com/product/m6a');
     expect(r[2].url).toBe('https://www.pokemon-card.com/ex/m6/');
+  });
+});
+
+describe('toTwReleases', () => {
+  it('keeps recent and upcoming sealed product, oldest first', () => {
+    const r = toTwReleases([
+      { packId: 'M7', packName: '波導探求者', category: '擴充包', publishDate: '20261204' },
+      { packId: 'PKST', packName: '集郵商品', category: '周邊道具', publishDate: '20261120' },
+      { packId: 'M6a', packName: '30th擴充包', category: '擴充包', publishDate: '20260916' },
+      { packId: 'M6', packName: '舊彈', category: '擴充包', publishDate: '20260801' },
+    ], '2026-11-08');
+    expect(r.map(x => x.code)).toEqual(['M6a', 'M7']);
+    expect(r[1].releaseDate).toBe('2026-12-04');
   });
 });
