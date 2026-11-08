@@ -12,9 +12,15 @@ import { estValue, toTwd } from './collectionValue';
 // because it keeps history accruing on days the cron is late or failing, and it
 // captures cards added since the last cron run.
 
-// How far back the home screen ever needs to look. Keeps the payload small on a
-// collection that has been tracked for years.
-const WINDOW_DAYS = 60;
+// How far back the screens ever look: the 30-day mover window plus a few days of
+// slack so a missed cron day still leaves a baseline on/before the cutoff.
+const WINDOW_DAYS = 35;
+
+// PostgREST caps every response at 1000 rows. One row per card per day blows
+// past that within a week (~180 cards), and the cap fails silently: ascending
+// order meant only the OLDEST days came back, so "近 7 日" was measured against
+// a baseline 51 days old (2026-11-08). Page through instead.
+const PAGE = 1000;
 
 function isoDaysAgo(days: number): string {
   const d = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
@@ -50,11 +56,28 @@ export function usePriceHistory() {
   const recordedRef = useRef(false);
 
   async function fetchPoints() {
-    const { data, error } = await supabase
-      .from('collection_price_history')
-      .select('item_id, snapshot_date, unit_twd, price, currency')
-      .gte('snapshot_date', isoDaysAgo(WINDOW_DAYS))
-      .order('snapshot_date', { ascending: true });
+    const page = (from: number, count = false) =>
+      supabase
+        .from('collection_price_history')
+        .select('item_id, snapshot_date, unit_twd, price, currency', count ? { count: 'exact' } : undefined)
+        .gte('snapshot_date', isoDaysAgo(WINDOW_DAYS))
+        // A total order, so pages neither overlap nor skip rows.
+        .order('snapshot_date', { ascending: true })
+        .order('item_id', { ascending: true })
+        .range(from, from + PAGE - 1);
+
+    const first = await page(0, true);
+    let error = first.error;
+    const rows: Record<string, unknown>[] = [...(first.data ?? [])];
+    if (!error && (first.count ?? 0) > PAGE) {
+      const rest = await Promise.all(
+        Array.from({ length: Math.ceil((first.count ?? 0) / PAGE) - 1 }, (_, k) => page((k + 1) * PAGE)),
+      );
+      for (const r of rest) {
+        if (r.error) { error = r.error; break; }
+        rows.push(...(r.data ?? []));
+      }
+    }
 
     if (error) {
       if (isMissingTable(error.code)) {
@@ -63,7 +86,7 @@ export function usePriceHistory() {
         console.error('Supabase price history error:', error);
       }
     } else {
-      setPoints((data ?? []).map(mapRow));
+      setPoints(rows.map(mapRow));
     }
     setLoading(false);
   }

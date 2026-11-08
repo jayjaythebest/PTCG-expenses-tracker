@@ -252,3 +252,57 @@ export function topMoversByHistory(
   }
   return { baselineDate: changes.baselineDate, days: changes.days, movers: rankMovers(movers, limit) };
 }
+
+export type MoverPeriod = 'week' | 'month';
+
+export interface PeriodMover {
+  id: string;
+  name: string;
+  setName: string;
+  imageUrl?: string;
+  quantity: number;
+  week: ItemChange | null;
+  month: ItemChange | null;
+}
+
+export interface GainersLosers {
+  weekDays: number | null;  // elapsed days each window actually covers
+  monthDays: number | null;
+  gainers: PeriodMover[];
+  losers: PeriodMover[];
+}
+
+// Home's 漲跌榜: the top `limit` risers and fallers, ranked by the chosen
+// period's percentage (money breaking ties), each carrying BOTH its 7-day and
+// 30-day change. A card with no baseline in the chosen period, or one that
+// didn't move, is in neither list. Null when there's no history to compare.
+export function gainersLosers(
+  items: CollectionItem[],
+  points: ItemPricePoint[],
+  rate: number,
+  { by = 'week', limit = 5, now = new Date() }: { by?: MoverPeriod; limit?: number; now?: Date } = {},
+): GainersLosers | null {
+  const week = itemChangesByHistory(items, points, rate, { days: 7, now });
+  const month = itemChangesByHistory(items, points, rate, { days: 30, now });
+  if (!week && !month) return null;
+
+  const rows: PeriodMover[] = items.map(i => ({
+    id: i.id,
+    name: i.name,
+    setName: i.setName,
+    imageUrl: i.imageUrl,
+    quantity: i.quantity,
+    week: week?.byItem.get(i.id) ?? null,
+    month: month?.byItem.get(i.id) ?? null,
+  }));
+  const key = (r: PeriodMover) => r[by];
+  const byPct = (a: PeriodMover, b: PeriodMover) =>
+    key(b)!.pct - key(a)!.pct || key(b)!.diff - key(a)!.diff;
+
+  return {
+    weekDays: week?.days ?? null,
+    monthDays: month?.days ?? null,
+    gainers: rows.filter(r => (key(r)?.diff ?? 0) > 0).sort(byPct).slice(0, limit),
+    losers: rows.filter(r => (key(r)?.diff ?? 0) < 0).sort((a, b) => byPct(b, a)).slice(0, limit),
+  };
+}

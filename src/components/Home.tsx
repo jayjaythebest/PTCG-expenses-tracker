@@ -1,14 +1,15 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useExpenses } from '../lib/useExpenses';
 import { useCollection } from '../lib/useCollection';
 import { useValueSnapshots } from '../lib/useValueSnapshots';
 import { useFxRateWithMeta } from '../lib/useFxRate';
 import {
   totalCurrentTwd, totalItemCount,
-  topMoversTwd, topMoversByHistory, type ValueMover,
+  gainersLosers, type MoverPeriod, type PeriodMover, type ItemChange,
 } from '../lib/collectionValue';
 import { usePriceHistory } from '../lib/usePriceHistory';
 import { ValueChart } from './ValueChart';
+import { MarketTrends } from './MarketTrends';
 import { PRIMARY_OWNER, ownerOf } from '../data/collectionOwners';
 import { inMonth, relativeTime } from '../lib/utils';
 import { Expense } from '../types';
@@ -66,17 +67,13 @@ export function Home({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
 
   const liveTotalTwd = useMemo(() => totalCurrentTwd(items, fxRate), [items, fxRate]);
   const itemCount = useMemo(() => totalItemCount(items), [items]);
-  // Prefer real recorded history ("這張卡近 N 日漲跌"). Until the history table
-  // has a day older than today to compare against, fall back to the static
-  // 現估價 baseline so the card still says something useful — the subtitle makes
-  // clear which of the two is on screen.
-  const moverWindow = useMemo(
-    () => topMoversByHistory(items, pricePoints, fxRate, { days: 7, limit: 3 }),
-    [items, pricePoints, fxRate],
+  // 漲跌榜 off the per-card daily price history. The ranking period is a toggle;
+  // every row shows both windows either way.
+  const [moverBy, setMoverBy] = useState<MoverPeriod>('week');
+  const movers = useMemo(
+    () => gainersLosers(items, pricePoints, fxRate, { by: moverBy, limit: 5 }),
+    [items, pricePoints, fxRate, moverBy],
   );
-  const estimateMovers = useMemo(() => topMoversTwd(items, fxRate, 3), [items, fxRate]);
-  const movers = moverWindow && moverWindow.movers.length > 0 ? moverWindow.movers : estimateMovers;
-  const moversFromHistory = Boolean(moverWindow && moverWindow.movers.length > 0);
 
   // Record/refresh today's snapshot once the live value is known, so history
   // accrues even between daily cron runs and reflects newly added cards.
@@ -145,33 +142,46 @@ export function Home({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
         </p>
       </div>
 
-      {/* Biggest value movers — only worth a card once something has actually moved */}
-      {movers.length > 0 && (
+      {/* Biggest risers and fallers, from the per-card price history */}
+      {movers && (movers.gainers.length > 0 || movers.losers.length > 0) && (
         <div className="poke-card p-5">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-black text-slate-100 flex items-center gap-1.5">
-              <ArrowUpDown className="w-4 h-4 text-poke-accent" /> 價值變動 TOP {movers.length}
+              <ArrowUpDown className="w-4 h-4 text-poke-accent" /> 價值變動
             </h2>
-            <button
-              onClick={() => onNavigate('collection')}
-              className="text-xs font-bold text-poke-accent flex items-center gap-0.5 hover:opacity-80"
-            >
-              看收藏庫 <ChevronRight className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-2">
+              <div className="flex rounded-lg bg-white/5 border border-white/10 p-0.5 text-[11px] font-black">
+                {(['week', 'month'] as const).map(p => (
+                  <button
+                    key={p}
+                    onClick={() => setMoverBy(p)}
+                    className={cn(
+                      'px-2 py-0.5 rounded-md transition-colors',
+                      moverBy === p ? 'bg-poke-accent text-slate-900' : 'text-slate-400 hover:text-slate-200',
+                    )}
+                  >
+                    {p === 'week' ? '週' : '月'}
+                  </button>
+                ))}
+              </div>
+              <button
+                onClick={() => onNavigate('collection')}
+                className="text-xs font-bold text-poke-accent flex items-center gap-0.5 hover:opacity-80"
+              >
+                收藏庫 <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
-            {moversFromHistory
-              ? `近 ${moverWindow?.days} 日市價漲跌幅最大的項目`
-              : '市價相對你的現估價（每日價格記錄累積中）'}
+            依{moverBy === 'week' ? `近 ${movers.weekDays ?? 7} 日` : `近 ${movers.monthDays ?? 30} 日`}市價漲跌幅排序 · 右側為週 / 月變動
           </p>
 
-          <ol className="mt-3 space-y-2">
-            {movers.map((m, idx) => (
-              <MoverRow key={m.id} mover={m} rank={idx + 1} />
-            ))}
-          </ol>
+          <MoverList title="漲幅 TOP 5" up rows={movers.gainers} by={moverBy} />
+          <MoverList title="跌幅 TOP 5" up={false} rows={movers.losers} by={moverBy} />
         </div>
       )}
+
+      <MarketTrends />
 
       {/* This-month expense summary */}
       <div className="poke-card p-5">
@@ -235,21 +245,37 @@ export function Home({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
   );
 }
 
-// One row of the 價值變動 TOP 3 list. Shows the percentage swing (what the list
-// is ranked by) as the headline, with the money amount underneath — the percent
-// alone would make a ¥50 card look as important as a ¥5,000 one.
-function MoverRow({ mover, rank }: { mover: ValueMover; rank: number }) {
-  const up = mover.diff >= 0;
-  const sign = up ? '+' : '−';
+function MoverList({ title, up, rows, by }: { title: string; up: boolean; rows: PeriodMover[]; by: MoverPeriod }) {
   return (
-    <li className="flex items-center gap-3 rounded-xl bg-white/5 border border-white/10 p-2.5">
-      <span className="shrink-0 w-5 text-center text-xs font-black text-slate-500">{rank}</span>
+    <div className="mt-3">
+      <h3 className={cn('text-[11px] font-black mb-1.5 flex items-center gap-1', up ? 'text-emerald-400' : 'text-red-400')}>
+        {up ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />} {title}
+      </h3>
+      {rows.length === 0 ? (
+        <p className="text-xs text-slate-500 px-1">這段期間沒有{up ? '上漲' : '下跌'}的卡</p>
+      ) : (
+        <ol className="space-y-1.5">
+          {rows.map((m, idx) => <MoverRow key={m.id} mover={m} rank={idx + 1} by={by} />)}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+// Both windows side by side, the ranked one emphasised. The money amount sits
+// under each percentage — the percent alone would make a ¥50 card look as
+// important as a ¥5,000 one.
+function MoverRow({ mover, rank, by }: { mover: PeriodMover; rank: number; by: MoverPeriod }) {
+  return (
+    <li className="flex items-center gap-2.5 rounded-xl bg-white/5 border border-white/10 p-2">
+      <span className="shrink-0 w-4 text-center text-xs font-black text-slate-500">{rank}</span>
 
       {mover.imageUrl ? (
         <img
           src={mover.imageUrl}
           alt=""
           loading="lazy"
+          referrerPolicy="no-referrer"
           className="shrink-0 w-8 h-11 rounded object-cover bg-white/5"
         />
       ) : (
@@ -266,15 +292,33 @@ function MoverRow({ mover, rank }: { mover: ValueMover; rank: number }) {
         </p>
       </div>
 
-      <div className="shrink-0 text-right">
-        <p className={cn('text-sm font-black', up ? 'text-emerald-400' : 'text-red-400')}>
-          {sign}{Math.abs(mover.pct).toFixed(1)}%
-        </p>
-        <p className="text-[11px] font-bold text-slate-400">
-          {sign}{nt(Math.abs(mover.diff))}
-        </p>
-      </div>
+      <ChangeCell label="週" change={mover.week} strong={by === 'week'} />
+      <ChangeCell label="月" change={mover.month} strong={by === 'month'} />
     </li>
+  );
+}
+
+function ChangeCell({ label, change, strong }: { label: string; change: ItemChange | null; strong: boolean }) {
+  if (!change) {
+    return (
+      <div className="shrink-0 w-[4.25rem] text-right">
+        <p className="text-[10px] text-slate-500">{label}</p>
+        <p className="text-xs font-bold text-slate-500">—</p>
+      </div>
+    );
+  }
+  const up = change.diff >= 0;
+  const sign = change.diff === 0 ? '' : up ? '+' : '−';
+  const color = change.diff === 0 ? 'text-slate-400' : up ? 'text-emerald-400' : 'text-red-400';
+  return (
+    <div className={cn('shrink-0 w-[4.25rem] text-right', !strong && 'opacity-70')}>
+      <p className={cn('font-black', strong ? 'text-sm' : 'text-xs', color)}>
+        {sign}{Math.abs(change.pct).toFixed(1)}%
+      </p>
+      <p className="text-[10px] font-bold text-slate-400">
+        {label} {sign}{nt(Math.abs(change.diff))}
+      </p>
+    </div>
   );
 }
 

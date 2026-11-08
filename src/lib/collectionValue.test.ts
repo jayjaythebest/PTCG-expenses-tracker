@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   toTwd, estValue, totalCurrentTwd, totalPnlTwd,
-  topMoversTwd, topMoversByHistory, moverBaselineDate, valueChange,
+  topMoversTwd, topMoversByHistory, moverBaselineDate, valueChange, gainersLosers,
 } from './collectionValue';
 import { CollectionItem, CollectionValueSnapshot, ItemPricePoint } from '../types';
 
@@ -245,5 +245,45 @@ describe('valueChange', () => {
 
   it('needs two snapshots to compare', () => {
     expect(valueChange(snaps.slice(0, 1), [], 1200, 0.2, now)).toBeNull();
+  });
+});
+
+describe('gainersLosers', () => {
+  // now: a 300, b 200, c 400, d 200 (TWD at rate 0.2)
+  const items = [
+    item({ id: 'a', marketPrice: 1500, marketPriceCurrency: 'JPY' }),
+    item({ id: 'b', marketPrice: 1000, marketPriceCurrency: 'JPY' }),
+    item({ id: 'c', marketPrice: 2000, marketPriceCurrency: 'JPY' }),
+    item({ id: 'd', marketPrice: 1000, marketPriceCurrency: 'JPY' }),
+  ];
+  const pts = [
+    point('a', 31, 100), point('a', 8, 250),  // month +200%, week +20%
+    point('b', 31, 100), point('b', 8, 400),  // month +100%, week −50%
+    point('c', 31, 800), point('c', 8, 200),  // month −50%, week +100%
+    point('d', 31, 200), point('d', 8, 200),  // flat
+  ];
+
+  it('splits risers and fallers for the chosen period, carrying both windows', () => {
+    const w = gainersLosers(items, pts, 0.2, { by: 'week', now: NOW })!;
+    expect(w.weekDays).toBe(8);
+    expect(w.monthDays).toBe(31);
+    expect(w.gainers.map(m => m.id)).toEqual(['c', 'a']);
+    expect(w.losers.map(m => m.id)).toEqual(['b']);
+    expect(w.gainers[0].month!.pct).toBeCloseTo(-50);
+  });
+
+  it('re-ranks by the month window', () => {
+    const w = gainersLosers(items, pts, 0.2, { by: 'month', now: NOW })!;
+    expect(w.gainers.map(m => m.id)).toEqual(['a', 'b']);
+    expect(w.losers.map(m => m.id)).toEqual(['c']);
+  });
+
+  it('caps each list at the limit', () => {
+    const w = gainersLosers(items, pts, 0.2, { by: 'week', limit: 1, now: NOW })!;
+    expect(w.gainers.map(m => m.id)).toEqual(['c']);
+  });
+
+  it('returns null without history', () => {
+    expect(gainersLosers(items, [], 0.2, { now: NOW })).toBeNull();
   });
 });
