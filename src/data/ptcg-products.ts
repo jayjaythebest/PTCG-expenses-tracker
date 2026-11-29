@@ -39,18 +39,19 @@ export const PTCG_PRODUCTS: PtcgProduct[] = [
   { code: 'm4',   name: 'ニンジャスピナー',         series: 'ポケモンカードゲーム MEGA', nameZh: '忍者飛旋' },
   { code: 'm5',   name: 'アビスアイ',               series: 'ポケモンカードゲーム MEGA', nameZh: '深淵之瞳' },
   { code: 'm6',   name: 'ストームエメラルダ',        series: 'ポケモンカードゲーム MEGA', nameZh: '綠寶石風暴' },
-  // 30th anniversary set, released worldwide 2026-09-16. Same premise M6 had at
-  // launch: TCGdex has no record yet, so the ja name is checked against Huca's
-  // 拡張パック「…」 card titles (JA_VIA_HUCA in scripts/verify-sets.mjs). The TW
+  // 30th anniversary set, released worldwide 2026-09-16. The TW
   // release keeps the English title — 擴充包「30th CELEBRATION」 — while kapaipai
   // files the pack as 「30th擴充包」; pricing resolves it by code, so the official
   // name is stored (see ZH_NAME_OVERRIDES). zh-tw prints M6aF, which
   // productForScanCode already folds back to M6a.
   { code: 'm6a',  name: '30th CELEBRATION',          series: 'ポケモンカードゲーム MEGA', nameZh: '30th CELEBRATION' },
   // The 30th premium deck set prints its own code, MF — its cards are filed
-  // under that, not M6a. Not a booster set, so Huca's title says 構築デッキ「…」
-  // and TCGdex has no record; verified the same way as M6a above.
+  // under that, not M6a.
   { code: 'MF',   name: '30th CELEBRATION プレミアムデッキセット エーフィ・ブラッキー', series: 'ポケモンカードゲーム MEGA', nameZh: '30th CELEBRATION頂級牌組組合 太陽伊布・月亮伊布' },
+  // Released 2026-11-27. Not on TCGdex yet, so the ja name is checked against
+  // Huca's 拡張パック「ハドウシーカー」 titles (JA_VIA_HUCA). No TW release yet —
+  // leave nameZh empty until kapaipai/asia.pokemon-card.com list it.
+  { code: 'm7',   name: 'ハドウシーカー',            series: 'ポケモンカードゲーム MEGA' },
   // ── スカーレット＆バイオレット 2023 ─────────────────────────
   { code: 'sv1S', name: 'スカーレットex',           series: 'スカーレット＆バイオレット', nameZh: '朱ex' },
   { code: 'sv1V', name: 'バイオレットex',           series: 'スカーレット＆バイオレット', nameZh: '紫ex' },
@@ -62,12 +63,6 @@ export const PTCG_PRODUCTS: PtcgProduct[] = [
   { code: 'sv3a', name: 'レイジングサーフ',         series: 'スカーレット＆バイオレット', nameZh: '激狂駭浪' },
   { code: 'sv4K', name: '古代の咆哮',               series: 'スカーレット＆バイオレット', nameZh: '古代咆哮' },
   { code: 'sv4M', name: '未来の一閃',               series: 'スカーレット＆バイオレット', nameZh: '未來閃光' },
-  // TCGdex's ja record for SV4a is wrong — it repeats SV3a's name
-  // 「レイジングサーフ」. The card counts prove which is which (SV3a 62 official =
-  // Raging Surf, SV4a 190 official = Shiny Treasure ex), and zh-tw/kapaipai both
-  // say 閃色寶藏ex. We store the TRUE ja name; see JA_NAME_OVERRIDES in
-  // scripts/verify-sets.mjs. Pricing is unaffected: 「レイジングサーフ」 resolves to
-  // two ids so it's ambiguous either way, and lookupHuca falls back to `code`.
   { code: 'sv4a', name: 'シャイニートレジャーex',     series: 'スカーレット＆バイオレット', nameZh: '閃色寶藏ex' },
   // ── スカーレット＆バイオレット 2024 ─────────────────────────
   { code: 'sv5K', name: 'ワイルドフォース',         series: 'スカーレット＆バイオレット', nameZh: '狂野之力' },

@@ -35,6 +35,7 @@ const SNKRDUNK_BOX_ID_JA: Record<string, number> = {
   // エーフィ・ブラッキー」, Snkrdunk's `pkmn-tcg-MF-PD`. It is the only sealed
   // product filed under MF, so the code resolves it unambiguously.
   MF: 881423,
+  m7: 931524, // ハドウシーカー
   // ── スカーレット＆バイオレット ──
   sv2a: 118914, // ポケモンカード151
   sv6: 224649, // ナイトワンダラー

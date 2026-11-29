@@ -27,10 +27,7 @@ const HUCA_API = 'https://huca.tw/api/api.php';
 // its data the stated value stops matching and the script tells us to drop the
 // override, instead of silently masking a future regression.
 const JA_NAME_OVERRIDES = {
-  // SV4a repeats SV3a's name. Card counts settle it: SV3a has 62 official
-  // (Raging Surf), SV4a has 190 official (Shiny Treasure ex), and both zh-tw
-  // and kapaipai call SV4a 閃色寶藏ex.
-  SV4A: { tcgdexSays: 'レイジングサーフ', weSay: 'シャイニートレジャーex' },
+  // (none right now — TCGdex fixed SV4a, which used to repeat SV3a's name)
 };
 
 // Sets with no TCGdex zh-tw record yet whose Chinese name is verified against
@@ -58,7 +55,7 @@ const ZH_VIA_KAPAIPAI = new Set([
 
 // TCGdex also lags actual RELEASES, not just translations: M6 was on sale, Huca
 // priced it and kapaipai listed 116 of its cards, while /v2/ja/sets/M6 was still
-// a 404 (it has since been published). M6a 30th CELEBRATION is in the same spot. Codes listed here have their Japanese name verified against Huca instead
+// a 404 (it has since been published, as have M6a and MF). M7 ハドウシーカー is in the same spot. Codes listed here have their Japanese name verified against Huca instead
 // — whose card titles end in 拡張パック「<ja set name>」, and which is the source
 // api/_lib/pricing.ts actually asks for ja prices. So this checks the name
 // against the system that has to agree with it, rather than waiving the check.
@@ -66,7 +63,7 @@ const ZH_VIA_KAPAIPAI = new Set([
 // This is a TEMPORARY exemption by design: once TCGdex publishes the set the
 // loop below fails and tells us to drop the code from here, so the waiver can't
 // quietly become a permanent blind spot.
-const JA_VIA_HUCA = new Set(['M6A', 'MF']);
+const JA_VIA_HUCA = new Set(['M7']);
 
 // Pull a set's Japanese name out of any one of its Huca card titles, e.g.
 // 「ヘラクロス C [M6 001/076](拡張パック「ストームエメラルダ」)」 -> ストームエメラルダ.
