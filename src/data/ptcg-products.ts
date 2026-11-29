@@ -7,6 +7,12 @@ export interface PtcgProduct {
   // Japanese name. Values here are display-only — price lookups still use `code`.
   nameZh?: string;
   seriesZh?: string;
+  // Release dates (YYYY-MM-DD). Japan and Taiwan launch on different days —
+  // usually TW a week or two later — so they are tracked separately. JP dates
+  // come from the Snkrdunk listing's releasedAt, TW dates from the set's page on
+  // asia.pokemon-card.com/tw. Leave a side out when it isn't confirmed.
+  releaseJa?: string;
+  releaseZh?: string;
 }
 
 // Official Traditional-Chinese series names (asia.pokemon-card.com/tw).
@@ -31,27 +37,27 @@ export const SERIES_ZH: Record<string, string> = {
 // /v2/zh-tw/sets for nameZh) rather than typing from memory.
 export const PTCG_PRODUCTS: PtcgProduct[] = [
   // ── ポケモンカードゲーム MEGA (2025〜) ──────────────────────
-  { code: 'm1L',  name: 'メガブレイブ',            series: 'ポケモンカードゲーム MEGA', nameZh: '超級勇氣' },
-  { code: 'm1S',  name: 'メガシンフォニア',         series: 'ポケモンカードゲーム MEGA', nameZh: '超級交響樂' },
-  { code: 'm2',   name: 'インフェルノX',            series: 'ポケモンカードゲーム MEGA', nameZh: '烈獄狂火X' },
-  { code: 'm2a',  name: 'MEGAドリームex',           series: 'ポケモンカードゲーム MEGA', nameZh: '超級進化夢想ex' },
-  { code: 'm3',   name: 'ムニキスゼロ',             series: 'ポケモンカードゲーム MEGA', nameZh: '虛無歸零' },
-  { code: 'm4',   name: 'ニンジャスピナー',         series: 'ポケモンカードゲーム MEGA', nameZh: '忍者飛旋' },
-  { code: 'm5',   name: 'アビスアイ',               series: 'ポケモンカードゲーム MEGA', nameZh: '深淵之瞳' },
-  { code: 'm6',   name: 'ストームエメラルダ',        series: 'ポケモンカードゲーム MEGA', nameZh: '綠寶石風暴' },
+  { code: 'm1L',  name: 'メガブレイブ',            series: 'ポケモンカードゲーム MEGA', nameZh: '超級勇氣', releaseJa: '2025-08-01', releaseZh: '2025-08-15' },
+  { code: 'm1S',  name: 'メガシンフォニア',         series: 'ポケモンカードゲーム MEGA', nameZh: '超級交響樂', releaseJa: '2025-08-01', releaseZh: '2025-08-15' },
+  { code: 'm2',   name: 'インフェルノX',            series: 'ポケモンカードゲーム MEGA', nameZh: '烈獄狂火X', releaseJa: '2025-09-26', releaseZh: '2025-10-09' },
+  { code: 'm2a',  name: 'MEGAドリームex',           series: 'ポケモンカードゲーム MEGA', nameZh: '超級進化夢想ex', releaseJa: '2025-11-28', releaseZh: '2025-12-05' },
+  { code: 'm3',   name: 'ムニキスゼロ',             series: 'ポケモンカードゲーム MEGA', nameZh: '虛無歸零', releaseJa: '2026-01-23', releaseZh: '2026-02-06' },
+  { code: 'm4',   name: 'ニンジャスピナー',         series: 'ポケモンカードゲーム MEGA', nameZh: '忍者飛旋', releaseJa: '2026-03-13', releaseZh: '2026-03-27' },
+  { code: 'm5',   name: 'アビスアイ',               series: 'ポケモンカードゲーム MEGA', nameZh: '深淵之瞳', releaseJa: '2026-05-22', releaseZh: '2026-06-05' },
+  { code: 'm6',   name: 'ストームエメラルダ',        series: 'ポケモンカードゲーム MEGA', nameZh: '綠寶石風暴', releaseJa: '2026-07-31', releaseZh: '2026-08-07' },
   // 30th anniversary set, released worldwide 2026-09-16. The TW
   // release keeps the English title — 擴充包「30th CELEBRATION」 — while kapaipai
   // files the pack as 「30th擴充包」; pricing resolves it by code, so the official
   // name is stored (see ZH_NAME_OVERRIDES). zh-tw prints M6aF, which
   // productForScanCode already folds back to M6a.
-  { code: 'm6a',  name: '30th CELEBRATION',          series: 'ポケモンカードゲーム MEGA', nameZh: '30th CELEBRATION' },
+  { code: 'm6a',  name: '30th CELEBRATION',          series: 'ポケモンカードゲーム MEGA', nameZh: '30th CELEBRATION', releaseJa: '2026-09-16', releaseZh: '2026-09-16' },
   // The 30th premium deck set prints its own code, MF — its cards are filed
   // under that, not M6a.
-  { code: 'MF',   name: '30th CELEBRATION プレミアムデッキセット エーフィ・ブラッキー', series: 'ポケモンカードゲーム MEGA', nameZh: '30th CELEBRATION頂級牌組組合 太陽伊布・月亮伊布' },
-  // Released 2026-11-27. Not on TCGdex yet, so the ja name is checked against
-  // Huca's 拡張パック「ハドウシーカー」 titles (JA_VIA_HUCA). No TW release yet —
-  // leave nameZh empty until kapaipai/asia.pokemon-card.com list it.
-  { code: 'm7',   name: 'ハドウシーカー',            series: 'ポケモンカードゲーム MEGA' },
+  { code: 'MF',   name: '30th CELEBRATION プレミアムデッキセット エーフィ・ブラッキー', series: 'ポケモンカードゲーム MEGA', nameZh: '30th CELEBRATION頂級牌組組合 太陽伊布・月亮伊布', releaseJa: '2026-09-16' },
+  // Not on TCGdex yet, so the ja name is checked against Huca's
+  // 拡張パック「ハドウシーカー」 titles (JA_VIA_HUCA). nameZh is the official TW
+  // title from asia.pokemon-card.com/tw/archive/special/card/m7/.
+  { code: 'm7',   name: 'ハドウシーカー',            series: 'ポケモンカードゲーム MEGA', nameZh: '波導探求者', releaseJa: '2026-11-27', releaseZh: '2026-12-04' },
   // ── スカーレット＆バイオレット 2023 ─────────────────────────
   { code: 'sv1S', name: 'スカーレットex',           series: 'スカーレット＆バイオレット', nameZh: '朱ex' },
   { code: 'sv1V', name: 'バイオレットex',           series: 'スカーレット＆バイオレット', nameZh: '紫ex' },
@@ -100,3 +106,15 @@ export const PTCG_PRODUCTS: PtcgProduct[] = [
   { code: 's12',  name: 'パラダイムトリガー',       series: 'ソード＆シールド', nameZh: '思維激盪' },
   { code: 's12a', name: 'VSTARユニバース',          series: 'ソード＆シールド', nameZh: '天地萬物VSTAR' },
 ];
+
+// "Today" in Taiwan, as YYYY-MM-DD — release dates are local calendar days, and
+// this app is read in Taiwan whatever timezone the device is set to.
+export function taipeiToday(now = new Date()): string {
+  return new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
+}
+
+// Latest JP release first; sets with no date keep their catalog order, last.
+export function byReleaseDesc(a: PtcgProduct, b: PtcgProduct): number {
+  if (a.releaseJa && b.releaseJa) return b.releaseJa.localeCompare(a.releaseJa);
+  return (b.releaseJa ? 1 : 0) - (a.releaseJa ? 1 : 0);
+}

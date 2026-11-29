@@ -5,7 +5,7 @@ import { X, Loader2, Minus, Plus, Sparkles, Wallet, Clock } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '../lib/utils';
 import { detectPtcgSeries } from '../lib/gemini';
-import { PTCG_PRODUCTS } from '../data/ptcg-products';
+import { PTCG_PRODUCTS, byReleaseDesc } from '../data/ptcg-products';
 
 interface Props {
   expense: Expense;
@@ -40,7 +40,7 @@ export function ExpenseEditModal({ expense, onClose }: Props) {
 
   const uniqueCodeProducts = Array.from(
     new Map(PTCG_PRODUCTS.map(p => [p.code, p])).values()
-  );
+  ).sort(byReleaseDesc);
   const codeGroups = uniqueCodeProducts.reduce<Record<string, { code: string; name: string }[]>>((acc, p) => {
     if (!acc[p.series]) acc[p.series] = [];
     acc[p.series].push({ code: p.code, name: p.nameZh ? `${p.nameZh}／${p.name}` : p.name });

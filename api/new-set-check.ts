@@ -3,6 +3,7 @@ import { Resend } from 'resend';
 import { PTCG_PRODUCTS } from '../src/data/ptcg-products.js';
 import { fetchWithTimeout } from '../src/lib/fetchTimeout.js';
 import { notifyEmailTo } from './_lib/env.js';
+import { parseJaDate } from './market.js';
 
 // Weekly cron: has a new expansion shipped that src/data/ptcg-products.ts
 // doesn't know about yet?
@@ -19,10 +20,27 @@ import { notifyEmailTo } from './_lib/env.js';
 // PTCG_PRODUCTS line instead, with every field already resolved from the real
 // sources.
 //
-//   Cron: /api/new-set-check, Fridays 11:00 UTC = 19:00 Taiwan (see vercel.json)
+// Two sources, because Japan and Taiwan launch on different days:
+//   * kapaipai (Taiwan) lists a zh-tw pack before it goes on sale.
+//   * pokemon-card.com's product list (the feed 市場動態 reads) names a JP pack
+//     and its release date weeks ahead. It carries no set code, so Huca is
+//     probed for the codes that would come next in the MEGA numbering
+//     (M7 -> M7a, M7b, M8, M8a) to supply one once the cards are out.
+//     Japan usually launches a week or two before Taiwan, so with kapaipai alone
+//     M7 ハドウシーカー went unnoticed while it was already on sale in Japan, and
+//     the user found it missing first.
+// It also flags a catalog set that kapaipai now lists but that has no nameZh
+// yet, i.e. a JP-first set whose Taiwan release has turned up.
+//
+// Daily, so a Friday JP launch is caught within a day rather than a week. It
+// stays quiet until there is something to add, and repeats until the catalog
+// has it — the nag is the point.
+//
+//   Cron: /api/new-set-check, daily 11:00 UTC = 19:00 Taiwan (see vercel.json)
 
 const KP_PACKS = 'https://trade.kapaipai.tw/api/card/getCardPackList?game=pkmtw';
 const HUCA_API = 'https://huca.tw/api/api.php';
+const OFFICIAL_PRODUCTS = 'https://www.pokemon-card.com/products/topList.php';
 const UA = 'Mozilla/5.0 (compatible; PTCGTracker/1.0)';
 
 // How far around today a pack's publish date may sit and still count as "news".
@@ -52,6 +70,30 @@ interface Candidate {
   publishDate: string;
   nameJa: string | null;
   series: string;
+  source: 'kapaipai' | 'huca' | 'official';
+}
+
+// Booster packs on the official JP product list: 拡張パック「…」 and its
+// 強化拡張パック / ハイクラスパック variants. Exported for the test.
+export function officialPacks(products: { productTitle?: string; releaseDate?: string }[]): { name: string; releaseDate: string }[] {
+  const out: { name: string; releaseDate: string }[] = [];
+  for (const p of products) {
+    const name = p.productTitle?.match(/(?:拡張パック|ハイクラスパック)「([^」]+)」/)?.[1];
+    const date = parseJaDate(p.releaseDate ?? '');
+    if (name && date) out.push({ name, releaseDate: date });
+  }
+  return out;
+}
+
+async function fetchOfficialPacks(): Promise<{ name: string; releaseDate: string }[]> {
+  try {
+    const r = await fetchWithTimeout(OFFICIAL_PRODUCTS, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
+    if (!r.ok) return [];
+    const data = (await r.json()) as { products?: { productTitle?: string; releaseDate?: string }[] };
+    return officialPacks(Array.isArray(data?.products) ? data.products : []);
+  } catch {
+    return [];
+  }
 }
 
 // kapaipai's publishDate is a plain YYYYMMDD string. Returns null when it isn't
@@ -87,7 +129,7 @@ async function hucaJaSetName(code: string): Promise<string | null> {
     const json = (await r.json()) as { data?: { title?: string }[] };
     const title = json?.data?.[0]?.title;
     if (!title) return null;
-    return title.match(/拡張パック「([^」]+)」/)?.[1] ?? null;
+    return title.match(/(?:拡張パック|ハイクラスパック|構築デッキ)「([^」]+)」/)?.[1] ?? null;
   } catch {
     return null;
   }
@@ -95,7 +137,22 @@ async function hucaJaSetName(code: string): Promise<string | null> {
 
 function catalogLine(c: Candidate): string {
   const ja = c.nameJa ?? '（Huca 尚無此 set，日文名待確認）';
-  return `  { code: '${c.code.toLowerCase()}', name: '${ja}', series: '${c.series}', nameZh: '${c.nameZh}' },`;
+  const zh = c.nameZh ? `, nameZh: '${c.nameZh}'` : '';
+  const jaDate = c.source === 'kapaipai' ? 'YYYY-MM-DD' : c.publishDate || 'YYYY-MM-DD';
+  return `  { code: '${c.code.toLowerCase()}', name: '${ja}', series: '${c.series}'${zh}, releaseJa: '${jaDate}' },`;
+}
+
+// The codes that would come next after the newest MEGA set in the catalog:
+// m7 -> m7a, m7b, m8, m8a (catalog casing).
+export function nextMegaCodes(codes: string[]): string[] {
+  const nums = codes
+    .map(c => /^m(\d+)[a-z]?$/i.exec(c)?.[1])
+    .filter((n): n is string => n != null)
+    .map(Number);
+  if (nums.length === 0) return [];
+  const n = Math.max(...nums);
+  const known = new Set(codes.map(c => c.toLowerCase()));
+  return [`m${n}a`, `m${n}b`, `m${n + 1}`, `m${n + 1}a`].filter(c => !known.has(c));
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -103,20 +160,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
-  let packs: KpPack[];
+  // kapaipai being down must not hide a JP release Huca can still see, so its
+  // failure is recorded rather than returned straight away.
+  let packs: KpPack[] = [];
+  let kpError: string | null = null;
   try {
     const r = await fetchWithTimeout(KP_PACKS, { headers: { 'User-Agent': UA } });
     const json = (await r.json()) as { data?: { list?: KpPack[] } | KpPack[] };
     const data = json?.data;
     packs = (Array.isArray(data) ? data : data?.list) ?? [];
+    // An empty list means the source changed shape or is down.
+    if (packs.length === 0) kpError = 'kapaipai returned no packs';
   } catch (e) {
-    return res.status(502).json({ error: e instanceof Error ? e.message : 'kapaipai fetch failed' });
-  }
-  if (packs.length === 0) {
-    // An empty list means the source changed shape or is down. Say so loudly —
-    // reporting "no new sets" here would be a false all-clear, which is the one
-    // failure mode that defeats the whole point of this job.
-    return res.status(502).json({ error: 'kapaipai returned no packs' });
+    kpError = e instanceof Error ? e.message : 'kapaipai fetch failed';
   }
 
   const known = new Set(PTCG_PRODUCTS.map(p => p.code.toUpperCase()));
@@ -142,13 +198,56 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       publishDate: String(p.publishDate ?? ''),
       nameJa: await hucaJaSetName(code),
       series: guessSeries(code),
+      source: 'kapaipai',
     });
+  }
+
+  // Japan side: a set Huca already prices that kapaipai doesn't list yet.
+  const seen = new Set(candidates.map(c => c.code.toUpperCase()));
+  for (const code of nextMegaCodes(PTCG_PRODUCTS.map(p => p.code))) {
+    if (seen.has(code.toUpperCase())) continue;
+    const nameJa = await hucaJaSetName(code);
+    if (!nameJa) continue;
+    candidates.push({ code, nameZh: '', publishDate: '', nameJa, series: guessSeries(code), source: 'huca' });
+  }
+
+  // Announced / just-released JP packs the catalog doesn't name yet. A Huca hit
+  // above for the same name already covers it (and has the code); otherwise it
+  // goes in code-less, with its date — usually weeks before launch.
+  const catalogNames = new Set(PTCG_PRODUCTS.map(p => p.name));
+  const recentFrom = new Date(now - LOOKBACK_DAYS * 86_400_000).toISOString().slice(0, 10);
+  for (const o of await fetchOfficialPacks()) {
+    if (catalogNames.has(o.name) || o.releaseDate < recentFrom) continue;
+    const hit = candidates.find(c => c.nameJa === o.name);
+    if (hit) {
+      hit.publishDate ||= o.releaseDate;
+      continue;
+    }
+    candidates.push({
+      code: '（代號待確認）', nameZh: '', publishDate: o.releaseDate, nameJa: o.name,
+      series: 'ポケモンカードゲーム MEGA', source: 'official',
+    });
+  }
+
+  // A JP-first set already in the catalog whose Taiwan release has shown up.
+  const kpByCode = new Map(packs.map(p => [String(p.packId ?? '').toUpperCase(), p]));
+  const needZh = PTCG_PRODUCTS
+    .filter(p => !p.nameZh && kpByCode.has(p.code.toUpperCase()))
+    .map(p => {
+      const kp = kpByCode.get(p.code.toUpperCase())!;
+      return { code: p.code, packName: String(kp.packName ?? '').trim(), publishDate: String(kp.publishDate ?? '') };
+    });
+
+  if (kpError && candidates.length === 0) {
+    // Reporting "no new sets" here would be a false all-clear for the Taiwan
+    // side, the one failure mode that defeats the whole point of this job.
+    return res.status(502).json({ error: kpError });
   }
 
   // Quiet when there's nothing to say — a weekly "still nothing" email trains
   // you to ignore the one that matters. The count is in the JSON response, so
   // Vercel's cron logs still show the job ran and what it saw.
-  if (candidates.length === 0) {
+  if (candidates.length === 0 && needZh.length === 0) {
     return res.status(200).json({ ok: true, found: 0, scanned: packs.length });
   }
 
@@ -161,13 +260,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     `偵測到 ${candidates.length} 個 src/data/ptcg-products.ts 還沒收錄的擴充包：`,
     '',
     ...candidates.map(c => [
-      `● ${c.code}　${c.nameZh}　（kapaipai 上市日 ${c.publishDate}）`,
+      c.source === 'kapaipai'
+        ? `● ${c.code}　${c.nameZh}　（kapaipai 上市日 ${c.publishDate}）`
+        : c.source === 'huca'
+          ? `● ${c.code}　（日版${c.publishDate ? ` ${c.publishDate} 上市` : ''}，Huca 已有卡價；台灣 kapaipai 尚未上架）`
+          : `● ${c.nameJa}　（日版官方公布 ${c.publishDate} 上市；Huca 還查不到，代號待卡片上市後確認）`,
       `   日文名：${c.nameJa ?? '× Huca 還沒有這個 set，暫時無法確認'}`,
       '   可貼上 PTCG_PRODUCTS 的一行：',
       catalogLine(c),
       '',
     ].join('\n')),
+    ...(needZh.length
+      ? [
+          `已收錄但還沒有繁中名、台灣版已在 kapaipai 上架的 ${needZh.length} 個 set：`,
+          ...needZh.map(n => `● ${n.code}　kapaipai：${n.packName}　（上市日 ${n.publishDate}）— 補 nameZh / releaseZh`),
+          '',
+        ]
+      : []),
     '加進目錄後請務必執行 `npm run verify:sets`，綠燈才代表名字對得上定價來源。',
+    '記得填 releaseJa / releaseZh — 日版與台灣上市日不同。',
     'Huca 若還查不到日文名，代表日版尚未在 Huca 上架 — 可以先只加 zh-tw，或下週再看。',
   ].join('\n');
 
@@ -175,7 +286,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const { error: sendError } = await resend.emails.send({
     from: process.env.RESEND_FROM_EMAIL ?? 'onboarding@resend.dev',
     to: notifyEmailTo(),
-    subject: `PTCG 新商品偵測 — ${candidates.length} 個未收錄擴充包`,
+    subject: `PTCG 新商品偵測 — ${candidates.length} 個未收錄擴充包${needZh.length ? `、${needZh.length} 個待補繁中` : ''}`,
     text: body,
   });
 
@@ -183,5 +294,5 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(500).json({ error: sendError.message, found: candidates.length, candidates });
   }
 
-  return res.status(200).json({ ok: true, found: candidates.length, scanned: packs.length, candidates });
+  return res.status(200).json({ ok: true, found: candidates.length, scanned: packs.length, candidates, needZh, kpError });
 }

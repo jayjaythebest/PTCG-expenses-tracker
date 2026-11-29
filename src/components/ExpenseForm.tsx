@@ -4,7 +4,7 @@ import { ExpenseCategory, ExpenseType, PaymentStatus } from '../types';
 import { PlusCircle, Loader2, Camera, X, Minus, Plus, ChevronDown, Sparkles, Wallet, Clock } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
-import { PTCG_PRODUCTS, PtcgProduct } from '../data/ptcg-products';
+import { PTCG_PRODUCTS, PtcgProduct, byReleaseDesc, taipeiToday } from '../data/ptcg-products';
 import { SPECIAL_PRODUCTS } from '../data/ptcg-special-products';
 import { detectPtcgSeries } from '../lib/gemini';
 
@@ -35,10 +35,14 @@ export function ExpenseForm() {
     ...SPECIAL_PRODUCTS.map((p, i) => ({
       key: `special-${i}`, group: p.group, code: p.setCode, ja: p.nameJa, zh: p.nameZh,
     })),
-    ...PTCG_PRODUCTS.map(p => ({
+    // Newest release first, so a set that just came out is at the top of its
+    // series instead of at the bottom of a scrolled list.
+    ...[...PTCG_PRODUCTS].sort(byReleaseDesc).map(p => ({
       key: `${p.code}-${p.name}`, group: p.series, code: p.code, ja: p.name, zh: p.nameZh,
+      releaseJa: p.releaseJa, releaseZh: p.releaseZh,
     })),
   ];
+  const today = taipeiToday();
 
   const q = titleQuery.toLowerCase();
   const filteredProducts = pickerOptions.filter(o =>
@@ -54,7 +58,7 @@ export function ExpenseForm() {
 
   const uniqueCodeProducts = Array.from(
     new Map(PTCG_PRODUCTS.map(p => [p.code, p])).values()
-  );
+  ).sort(byReleaseDesc);
   const codeGroups = uniqueCodeProducts.reduce<Record<string, PtcgProduct[]>>((acc, p) => {
     if (!acc[p.series]) acc[p.series] = [];
     acc[p.series].push(p);
@@ -196,6 +200,13 @@ export function ExpenseForm() {
                             <div className="font-bold text-sm text-slate-100 truncate">{o.zh || o.ja}</div>
                             {o.zh && o.ja && o.zh !== o.ja && (
                               <div className="text-xs text-slate-400 truncate">{o.ja}</div>
+                            )}
+                            {(o.releaseJa || o.releaseZh) && (
+                              <div className="text-[10px] text-slate-500 truncate">
+                                {o.releaseJa && <>日 {releaseLabel(o.releaseJa, today)}</>}
+                                {o.releaseJa && o.releaseZh && ' · '}
+                                {o.releaseZh && <>繁中 {releaseLabel(o.releaseZh, today)}</>}
+                              </div>
                             )}
                           </div>
                           <div className="flex items-center gap-1.5 flex-shrink-0">
@@ -542,4 +553,13 @@ interface PickerOption {
   code: string;
   ja?: string;
   zh?: string;
+  releaseJa?: string;
+  releaseZh?: string;
+}
+
+// 2026-12-04 -> "12/4", or "12/4 上市" while it's still in the future.
+function releaseLabel(date: string, today: string): string {
+  const [, m, d] = date.split('-');
+  const md = `${Number(m)}/${Number(d)}`;
+  return date > today ? `${md} 上市` : md;
 }

@@ -49,7 +49,7 @@ const ZH_NAME_OVERRIDES = {
 };
 
 const ZH_VIA_KAPAIPAI = new Set([
-  'M1L', 'M1S', 'M2', 'M2A', 'M3', 'M4', 'M5', 'M6', 'M6A', 'MF',
+  'M1L', 'M1S', 'M2', 'M2A', 'M3', 'M4', 'M5', 'M6', 'M6A', 'MF', 'M7',
   'SV11B', 'SV11W',
 ]);
 
