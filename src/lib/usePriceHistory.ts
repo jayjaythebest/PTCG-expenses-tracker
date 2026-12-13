@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { supabase } from './supabase';
 import { CollectionItem, ItemPricePoint } from '../types';
 import { estValue, toTwd } from './collectionValue';
+import { historySource } from './slabEstimate';
 
 // Per-card daily price history. collection_value_snapshots tracks the collection
 // TOTAL, which moves both when prices change and when cards are bought — this
@@ -38,6 +39,7 @@ function mapRow(row: Record<string, unknown>): ItemPricePoint {
     unitTwd: Number(row.unit_twd ?? 0),
     price:   Number(row.price ?? 0),
     currency: (row.currency as string | null) ?? 'JPY',
+    source:  row.source as string | null,
   };
 }
 
@@ -59,7 +61,7 @@ export function usePriceHistory() {
     const page = (from: number, count = false) =>
       supabase
         .from('collection_price_history')
-        .select('item_id, snapshot_date, unit_twd, price, currency', count ? { count: 'exact' } : undefined)
+        .select('item_id, snapshot_date, unit_twd, price, currency, source', count ? { count: 'exact' } : undefined)
         .gte('snapshot_date', isoDaysAgo(WINDOW_DAYS))
         // A total order, so pages neither overlap nor skip rows.
         .order('snapshot_date', { ascending: true })
@@ -111,7 +113,7 @@ export function usePriceHistory() {
         currency: est.currency,
         unit_twd: toTwd(est.amount, est.currency, rate),
         quantity: i.quantity,
-        source: i.marketPrice != null ? (i.marketPriceSource ?? null) : 'estimate',
+        source: i.marketPrice != null ? historySource(i.marketPriceSource, i.marketPriceCondition) : 'estimate',
       }))
       // A zero would poison a future baseline (division by zero / fake −100%).
       .filter(r => r.unit_twd > 0);

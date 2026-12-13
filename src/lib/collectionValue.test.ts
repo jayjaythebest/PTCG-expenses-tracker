@@ -188,6 +188,15 @@ describe('topMoversByHistory', () => {
     expect(w.movers.map(m => m.id)).toEqual(['old']);
   });
 
+  it('does not read a switch from raw price to slab estimate as a gain', () => {
+    const est = item({ id: 'a', marketPrice: 2680, marketPriceCurrency: 'TWD', marketPriceSource: 'kapaipai',
+      marketPriceCondition: 'BGS9.5~2280-2900@1395' });
+    const raw = { ...point('a', 8, 1395), source: 'kapaipai' };
+    expect(topMoversByHistory([est], [raw], 0.2, { now: NOW })!.movers).toEqual([]);
+    const prev = { ...point('a', 8, 2000), source: 'kapaipai-est' };
+    expect(topMoversByHistory([est], [prev], 0.2, { now: NOW })!.movers[0].diff).toBe(680);
+  });
+
   it('scales money by quantity but leaves the percentage per-card', () => {
     const items = [item({ id: 'a', marketPrice: 1500, marketPriceCurrency: 'JPY', quantity: 4 })];
     const w = topMoversByHistory(items, [point('a', 8, 200)], 0.2, { now: NOW })!;

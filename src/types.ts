@@ -44,7 +44,7 @@ export interface CollectionItem {
   marketPriceCurrency?: string;  // 'JPY' | 'TWD'
   marketPriceSource?: string;    // 'huca' | 'kapaipai' | …
   marketPriceUpdatedAt?: string; // ISO timestamp of the last successful fetch
-  marketPriceCondition?: string; // normalised condition of the priced row: raw 'A'/'B'/… or graded 'PSA10'
+  marketPriceCondition?: string; // normalised condition of the priced row: raw 'A'/'B'/…, graded 'PSA10', or an estimate (see lib/slabEstimate)
   // Soft-delete tombstone. Null/absent = active; an ISO timestamp = in the
   // "已刪除" graveyard, hidden from the gallery but restorable. Lets a user undo
   // an accidental delete instead of losing the row (and its price history).
@@ -75,6 +75,7 @@ export interface ItemPricePoint {
   unitTwd: number; // that day's per-card value in TWD
   price: number;   // the untouched source figure…
   currency: string; // …in this currency ('JPY' | 'TWD')
+  source?: string | null; // price source that day; '-est' suffix = slab estimate
 }
 
 export interface UserProfile {

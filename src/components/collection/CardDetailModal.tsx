@@ -4,8 +4,9 @@ import { CollectionItem } from '../../types';
 import { cn, relativeTime } from '../../lib/utils';
 import {
   CONDITION_LABELS, EDITION_LABELS, GRADING_LABELS, setLabel, priceConditionLabel,
-  isRawPriceOnSlab, RAW_PRICE_ON_SLAB_LABEL, ItemTypeBadge,
+  isRawPriceOnSlab, RAW_PRICE_ON_SLAB_LABEL, slabEstimateLabel, ItemTypeBadge,
 } from './constants';
+import { parseEstimateCondition } from '../../lib/slabEstimate';
 import { GalleryImage } from './GalleryImage';
 
 function DetailRow({ label, value }: { label: string; value: React.ReactNode }) {
@@ -58,6 +59,8 @@ export function CardDetailModal({
   const graded = item.isGraded
     ? `${item.gradingCompany ? GRADING_LABELS[item.gradingCompany] : '鑑定'}${item.grade ? ` ${item.grade}` : ''}`
     : null;
+
+  const slabEst = parseEstimateCondition(item.marketPriceCondition);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
@@ -136,6 +139,12 @@ export function CardDetailModal({
                   relativeTime(item.marketPriceUpdatedAt),
                   priceConditionLabel(item),
                 ].filter(Boolean).join(' · ')}
+              </p>
+            )}
+            {slabEst && (
+              <p className="mt-1 text-[11px] text-amber-400">
+                <span className="font-bold">{slabEstimateLabel(item.marketPriceCondition)}</span>
+                {`：近 90 天沒有同等級成交，由裸卡行情 NT$${slabEst.raw.toLocaleString()} 和其他鑑定卡成交推估，非實際成交價。`}
               </p>
             )}
             {isRawPriceOnSlab(item) && (

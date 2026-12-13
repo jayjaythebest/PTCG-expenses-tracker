@@ -6,6 +6,7 @@ import { PTCG_PRODUCTS } from '../src/data/ptcg-products.js';
 import { boxSnkrdunkId, zhBoxOf } from '../src/data/ptcg-boxes.js';
 import { PRIMARY_OWNER, ownerOf } from '../src/data/collectionOwners.js';
 import { fetchWithTimeout } from '../src/lib/fetchTimeout.js';
+import { historySource } from '../src/lib/slabEstimate.js';
 
 // Daily cron. Three jobs, in order:
 //   1. Refresh every single card's live market price from its source (Huca for
@@ -38,6 +39,7 @@ interface ItemRow {
   market_price: number | null;
   market_price_currency: string | null;
   market_price_source: string | null;
+  market_price_condition: string | null;
   current_value: number | null;
   quantity: number | null;
   is_graded: boolean | null;
@@ -144,6 +146,8 @@ async function refreshOne(supabase: any, row: ItemRow): Promise<boolean> {
     // Reflect the fresh price locally so the snapshot totals it.
     row.market_price = p.price;
     row.market_price_currency = currency;
+    row.market_price_source = source;
+    row.market_price_condition = p.condition ?? null;
     return true;
   } catch {
     // leave the previous price in place
@@ -213,7 +217,7 @@ async function recordPriceHistory(
       currency: r.market_price != null ? (r.market_price_currency ?? 'JPY') : 'JPY',
       unit_twd: unit,
       quantity: r.quantity ?? 1,
-      source: r.market_price != null ? (r.market_price_source ?? null) : 'estimate',
+      source: r.market_price != null ? historySource(r.market_price_source, r.market_price_condition) : 'estimate',
     }));
 
   if (!payload.length) return { written: 0 };
@@ -257,7 +261,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // cron's snapshot would disagree with the app and the trend line would step.
   const { data: items, error } = await supabase
     .from('collection_items')
-    .select('id, name, set_name, card_number, edition, item_type, market_price, market_price_currency, market_price_source, current_value, quantity, is_graded, grading_company, grade, owner')
+    .select('id, name, set_name, card_number, edition, item_type, market_price, market_price_currency, market_price_source, market_price_condition, current_value, quantity, is_graded, grading_company, grade, owner')
     .is('deleted_at', null);
 
   if (error) {

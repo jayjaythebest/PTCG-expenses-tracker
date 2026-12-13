@@ -7,6 +7,7 @@ import { CollectionItemType, CollectionCondition, CardEdition, GradingCompany } 
 import { PTCG_PRODUCTS, SERIES_ZH, type PtcgProduct } from '../../data/ptcg-products';
 import { cn } from '../../lib/utils';
 import { collectorKey } from '../../lib/mergeCandidates';
+import { parseEstimateCondition } from '../../lib/slabEstimate';
 import { type ScanLanguage } from '../../lib/tcgdex';
 import { CreditCard, Package } from 'lucide-react';
 
@@ -129,7 +130,8 @@ export const priceConditionLabel = (item: {
   grade?: string;
 }): string | null => {
   const c = item.marketPriceCondition;
-  if (!c) return null;
+  // An estimate gets its own line (see slabEstimateLabel).
+  if (!c || parseEstimateCondition(c)) return null;
   if (!isGradedCondition(c)) return c;
   const own = item.isGraded && item.gradingCompany && item.grade
     ? `${item.gradingCompany}${item.grade}`.toUpperCase()
@@ -137,8 +139,14 @@ export const priceConditionLabel = (item: {
   return own === c.toUpperCase() ? c : `${c} 參考`;
 };
 
-// A graded card showing an ungraded price, because no slab of its grade has sold
-// recently. kapaipai leaves the condition empty on a raw price; Huca/Snkrdunk
+// '估 BGS9.5 · NT$2,050–2,900' when the stored price is a slab estimate.
+export const slabEstimateLabel = (c: string | null | undefined): string | null => {
+  const e = parseEstimateCondition(c);
+  return e ? `估 ${e.grade} · NT$${e.low.toLocaleString()}–${e.high.toLocaleString()}` : null;
+};
+
+// A graded card showing an ungraded price: no slab of its grade has sold recently
+// and the grade is one we have no basis to estimate. kapaipai leaves the condition empty on a raw price; Huca/Snkrdunk
 // give the raw grade letter (an empty one there means unknown, not raw).
 export const isRawPriceOnSlab = (item: {
   itemType: CollectionItemType;

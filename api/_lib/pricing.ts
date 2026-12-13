@@ -7,6 +7,7 @@
 // Returns null when no match is found so callers can fall back to manual entry.
 
 import { fetchWithTimeout } from '../../src/lib/fetchTimeout.js';
+import { estimateSlab, estimateCondition, type SlabListing } from '../../src/lib/slabEstimate.js';
 
 const HUCA_API = 'https://huca.tw/api/api.php';
 const KP_API = 'https://trade.kapaipai.tw/api';
@@ -80,7 +81,7 @@ let jaSetNameToCodeCache: { at: number; map: Map<string, string[]> } | null = nu
 let kpPackListCache: { at: number; nameToId: Map<string, string>; idToId: Map<string, string> } | null = null;
 let tdZhSetsCache: { at: number; nameToId: Map<string, string> } | null = null;
 const kpPackDetailCache = new Map<string, { at: number; rows: KpCardRow[] }>();
-const kpSoldCache = new Map<string, { at: number; sold: KpListing[] }>();
+const kpListingCache = new Map<string, { at: number; listings: KpListing[] }>();
 
 // Every source read in this module goes through here, so the timeout applies
 // to all of them: Huca, kapaipai, Snkrdunk and TCGdex are other people's
@@ -750,36 +751,59 @@ export function kpSalePrice(
   return recentSalePrice(sold, now);
 }
 
-async function getKpSold(packId: string, row: KpCardRow): Promise<KpListing[]> {
+// This printing's slab listings, sold or not, for estimateSlab.
+function kpSlabListings(listings: KpListing[], row: KpCardRow): SlabListing[] {
+  const rares = row.rare ?? [];
+  return listings
+    .filter(l =>
+      l.condition === 'rated'
+      && l.packCardId === row.packCardId
+      && (rares.length === 0 || rares.includes(l.rare ?? '')))
+    .map(l => ({
+      grade: buildWantGrade(true, l.rateCompany, String(l.rateScore ?? '')) ?? '',
+      price: Number(l.price),
+      sold: (l.soldQuantity ?? 0) > 0,
+      at: Date.parse(l.sortTime ?? ''),
+    }));
+}
+
+// The listings that say something about price: everything sold, plus slabs still
+// for sale (estimateSlab caps on those).
+async function getKpListings(packId: string, row: KpCardRow): Promise<KpListing[]> {
   const key = `${row.cardGlobalKey}|${packId}|${row.packCardId}|${(row.rare ?? []).join(',')}`;
-  const hit = kpSoldCache.get(key);
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.sold;
+  const hit = kpListingCache.get(key);
+  if (hit && Date.now() - hit.at < TTL_MS) return hit.listings;
   const params = new URLSearchParams({
     game: 'pkmtw', cardKey: row.cardGlobalKey, packId, packCardId: row.packCardId, pageSize: '-1', page: '1',
   });
   const json = await fetchJson<{ data?: { products?: KpListing[] } }>(`${KP_API}/product/listProduct?${params}`);
   // A failed fetch isn't cached, so the next refresh retries it.
   if (!json?.data) return [];
-  const sold = (json.data.products ?? []).filter(l => (l.soldQuantity ?? 0) > 0);
-  kpSoldCache.set(key, { at: Date.now(), sold });
-  return sold;
+  const listings = (json.data.products ?? []).filter(l => (l.soldQuantity ?? 0) > 0 || l.condition === 'rated');
+  kpListingCache.set(key, { at: Date.now(), listings });
+  return listings;
 }
 
 // Price one kapaipai row. A slab takes its own grade's recent sales when there
-// are any, tagged with that grade; otherwise the raw price comes back with a
-// null condition, which is how the UI knows to say 裸卡價 on a graded card.
+// are any, tagged with that grade; else an estimate, tagged as one. A grade we
+// can't estimate gets the raw price with a null condition, which is how the UI
+// knows to say 裸卡價 on a graded card.
 async function priceKpRow(
   packId: string,
   row: KpCardRow,
   wantGrade: string | null,
 ): Promise<{ price: number; condition: string | null } | null> {
-  const sold = await getKpSold(packId, row);
+  const listings = await getKpListings(packId, row);
   if (wantGrade) {
-    const slab = kpSalePrice(sold, row, Date.now(), wantGrade);
+    const slab = kpSalePrice(listings, row, Date.now(), wantGrade);
     if (slab != null) return { price: slab, condition: wantGrade };
   }
-  const price = kpSalePrice(sold, row) ?? pickKpPrice(row);
-  return price != null ? { price, condition: null } : null;
+  const price = kpSalePrice(listings, row) ?? pickKpPrice(row);
+  if (price == null) return null;
+  const est = wantGrade ? estimateSlab(price, wantGrade, kpSlabListings(listings, row)) : null;
+  return est && wantGrade
+    ? { price: est.price, condition: estimateCondition(wantGrade, est) }
+    : { price, condition: null };
 }
 
 // kapaipai's precomputed figures — the fallback when a card has no sales to

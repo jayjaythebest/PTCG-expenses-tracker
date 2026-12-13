@@ -5,6 +5,7 @@
 // (in its own currency), otherwise the user's manual estimate (JPY). Everything
 // is normalised to TWD for cross-currency totals using the JPY->TWD rate.
 import { CollectionItem, CollectionValueSnapshot, ItemPricePoint } from '../types';
+import { historySource, isEstimateSource } from './slabEstimate';
 
 // JPY -> TWD (rounded to whole TWD).
 export function twdOf(jpy: number, rate: number): number {
@@ -194,15 +195,20 @@ export function itemChangesByHistory(
   const baselineDate = moverBaselineDate(points, days, now);
   if (!baselineDate) return null;
 
-  const baseByItem = new Map<string, number>();
+  const baseByItem = new Map<string, ItemPricePoint>();
   for (const p of points) {
-    if (p.date === baselineDate) baseByItem.set(p.itemId, p.unitTwd);
+    if (p.date === baselineDate) baseByItem.set(p.itemId, p);
   }
 
   const byItem = new Map<string, ItemChange>();
   for (const i of items) {
-    const unitBase = baseByItem.get(i.id);
-    if (unitBase == null || unitBase <= 0) continue;
+    const base = baseByItem.get(i.id);
+    if (!base || base.unitTwd <= 0) continue;
+    const unitBase = base.unitTwd;
+    // A slab estimate against a raw price (or a sale) is a change of method, not
+    // a price move: it would put +90% at the top of the gainers.
+    const liveSource = historySource(i.marketPriceSource, i.marketPriceCondition);
+    if (isEstimateSource(liveSource) !== isEstimateSource(base.source)) continue;
     const est = estValue(i);
     if (!est) continue;
     const unitDiff = toTwd(est.amount, est.currency, rate) - unitBase;
