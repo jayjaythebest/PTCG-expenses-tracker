@@ -350,6 +350,24 @@ describe('kpSalePrice', () => {
   it('returns null when nothing has sold', () => {
     expect(kpSalePrice([sale(3000, 1, { soldQuantity: 0 })], row, now)).toBeNull();
   });
+
+  const slab = (price: number, ago: number, rateCompany: string, rateScore: string) =>
+    sale(price, ago, { condition: 'rated', rateCompany, rateScore });
+
+  it('prices a slab only off sales of the same company and grade', () => {
+    const listings = [
+      sale(450, 1), slab(2900, 5, 'bgs', '9.5'), slab(9000, 2, 'bgs', '10'),
+      slab(3700, 3, 'psa', '10'), slab(5000, 3, 'cgc', '金10'),
+    ];
+    expect(kpSalePrice(listings, row, now, 'BGS9.5')).toBe(2900);
+    expect(kpSalePrice(listings, row, now, 'PSA10')).toBe(3700);
+    expect(kpSalePrice(listings, row, now, 'CGC10')).toBeNull();
+    expect(kpSalePrice(listings, row, now)).toBe(450);
+  });
+
+  it('ignores slab sales older than 90 days', () => {
+    expect(kpSalePrice([slab(2900, 120, 'bgs', '9.5')], row, now, 'BGS9.5')).toBeNull();
+  });
 });
 
 describe('recentSalePrice', () => {

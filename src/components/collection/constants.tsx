@@ -137,6 +137,24 @@ export const priceConditionLabel = (item: {
   return own === c.toUpperCase() ? c : `${c} 參考`;
 };
 
+// A graded card showing an ungraded price, because no slab of its grade has sold
+// recently. kapaipai leaves the condition empty on a raw price; Huca/Snkrdunk
+// give the raw grade letter (an empty one there means unknown, not raw).
+export const isRawPriceOnSlab = (item: {
+  itemType: CollectionItemType;
+  isGraded?: boolean;
+  marketPrice?: number;
+  marketPriceSource?: string;
+  marketPriceCondition?: string;
+}): boolean => {
+  if (!item.isGraded || displayType(item.itemType) !== 'single') return false;
+  if (item.marketPrice == null || item.marketPriceSource === 'manual') return false;
+  const c = item.marketPriceCondition;
+  return c ? /^[ABCD]$/i.test(c) : item.marketPriceSource === 'kapaipai';
+};
+
+export const RAW_PRICE_ON_SLAB_LABEL = '裸卡價，非鑑定價';
+
 // Pull the printed collector number out of possibly-messy stored text, for the
 // image CDNs that key on it — the same normalisation the duplicate check uses,
 // so a card that counts as "already in the collection" also resolves to the

@@ -3,7 +3,8 @@ import { X, Pencil, Trash2, TrendingUp, TrendingDown, Loader2, RefreshCw } from 
 import { CollectionItem } from '../../types';
 import { cn, relativeTime } from '../../lib/utils';
 import {
-  CONDITION_LABELS, EDITION_LABELS, GRADING_LABELS, setLabel, priceConditionLabel, ItemTypeBadge,
+  CONDITION_LABELS, EDITION_LABELS, GRADING_LABELS, setLabel, priceConditionLabel,
+  isRawPriceOnSlab, RAW_PRICE_ON_SLAB_LABEL, ItemTypeBadge,
 } from './constants';
 import { GalleryImage } from './GalleryImage';
 
@@ -135,6 +136,12 @@ export function CardDetailModal({
                   relativeTime(item.marketPriceUpdatedAt),
                   priceConditionLabel(item),
                 ].filter(Boolean).join(' · ')}
+              </p>
+            )}
+            {isRawPriceOnSlab(item) && (
+              <p className="mt-1 text-[11px] text-amber-400">
+                <span className="font-bold">{RAW_PRICE_ON_SLAB_LABEL}</span>
+                {!readOnly && '：近 90 天查不到同等級的成交。知道行情的話，可在「編輯資訊」填手動市價。'}
               </p>
             )}
             {estTwd == null && (

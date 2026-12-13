@@ -80,7 +80,7 @@ let jaSetNameToCodeCache: { at: number; map: Map<string, string[]> } | null = nu
 let kpPackListCache: { at: number; nameToId: Map<string, string>; idToId: Map<string, string> } | null = null;
 let tdZhSetsCache: { at: number; nameToId: Map<string, string> } | null = null;
 const kpPackDetailCache = new Map<string, { at: number; rows: KpCardRow[] }>();
-const kpSalePriceCache = new Map<string, { at: number; price: number | null }>();
+const kpSoldCache = new Map<string, { at: number; sold: KpListing[] }>();
 
 // Every source read in this module goes through here, so the timeout applies
 // to all of them: Huca, kapaipai, Snkrdunk and TCGdex are other people's
@@ -687,7 +687,9 @@ export interface KpListing {
   packCardId?: string;
   rare?: string;
   price?: string | number;
-  condition?: string;   // 'perfect' | 'flawed' | 'other'
+  condition?: string;   // 'perfect' | 'flawed' | 'other' | 'rated' (a slab)
+  rateCompany?: string | null; // 'psa' | 'bgs' | 'cgc' … on a rated listing
+  rateScore?: string | number | null; // '10', '9.5', or CGC's '金10'
   soldQuantity?: number;
   sortTime?: string;    // last bump; the sale can only come after it
 }
@@ -726,12 +728,21 @@ export function recentSalePrice(sales: Sale[], now = Date.now()): number | null 
 // printing count; the pack's sealed box and loose packs share packCardId 000P,
 // so `rare` has to match too. Listings carry no sale timestamp — updatedTime
 // gets bulk-touched — so sortTime, the last bump, dates the sale.
-export function kpSalePrice(listings: KpListing[], row: KpCardRow, now = Date.now()): number | null {
+// With a wantGrade only slabs of that exact company + grade count instead: a
+// PSA 10 sale says little about a BGS 9.5, so near misses are not blended in.
+export function kpSalePrice(
+  listings: KpListing[],
+  row: KpCardRow,
+  now = Date.now(),
+  wantGrade: string | null = null,
+): number | null {
   const rares = row.rare ?? [];
   const sold = listings
     .filter(l =>
       (l.soldQuantity ?? 0) > 0
-      && l.condition === 'perfect'
+      && (wantGrade
+        ? l.condition === 'rated' && buildWantGrade(true, l.rateCompany, String(l.rateScore ?? '')) === wantGrade
+        : l.condition === 'perfect')
       && (!l.productKey || l.productKey === row.cardGlobalKey)
       && l.packCardId === row.packCardId
       && (rares.length === 0 || rares.includes(l.rare ?? '')))
@@ -739,19 +750,36 @@ export function kpSalePrice(listings: KpListing[], row: KpCardRow, now = Date.no
   return recentSalePrice(sold, now);
 }
 
-async function getKpSalePrice(packId: string, row: KpCardRow): Promise<number | null> {
+async function getKpSold(packId: string, row: KpCardRow): Promise<KpListing[]> {
   const key = `${row.cardGlobalKey}|${packId}|${row.packCardId}|${(row.rare ?? []).join(',')}`;
-  const hit = kpSalePriceCache.get(key);
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.price;
+  const hit = kpSoldCache.get(key);
+  if (hit && Date.now() - hit.at < TTL_MS) return hit.sold;
   const params = new URLSearchParams({
     game: 'pkmtw', cardKey: row.cardGlobalKey, packId, packCardId: row.packCardId, pageSize: '-1', page: '1',
   });
   const json = await fetchJson<{ data?: { products?: KpListing[] } }>(`${KP_API}/product/listProduct?${params}`);
   // A failed fetch isn't cached, so the next refresh retries it.
-  if (!json?.data) return null;
-  const price = kpSalePrice(json.data.products ?? [], row);
-  kpSalePriceCache.set(key, { at: Date.now(), price });
-  return price;
+  if (!json?.data) return [];
+  const sold = (json.data.products ?? []).filter(l => (l.soldQuantity ?? 0) > 0);
+  kpSoldCache.set(key, { at: Date.now(), sold });
+  return sold;
+}
+
+// Price one kapaipai row. A slab takes its own grade's recent sales when there
+// are any, tagged with that grade; otherwise the raw price comes back with a
+// null condition, which is how the UI knows to say 裸卡價 on a graded card.
+async function priceKpRow(
+  packId: string,
+  row: KpCardRow,
+  wantGrade: string | null,
+): Promise<{ price: number; condition: string | null } | null> {
+  const sold = await getKpSold(packId, row);
+  if (wantGrade) {
+    const slab = kpSalePrice(sold, row, Date.now(), wantGrade);
+    if (slab != null) return { price: slab, condition: wantGrade };
+  }
+  const price = kpSalePrice(sold, row) ?? pickKpPrice(row);
+  return price != null ? { price, condition: null } : null;
 }
 
 // kapaipai's precomputed figures — the fallback when a card has no sales to
@@ -878,12 +906,12 @@ export function pickKpRowForNumber(
   return null;
 }
 
-function kpResult(packId: string, localNumber: string, price: number): PriceResult {
+function kpResult(packId: string, localNumber: string, price: number, condition: string | null = null): PriceResult {
   return {
     price,
     currency: 'TWD',
     source: 'kapaipai',
-    condition: null,
+    condition,
     // Canonical kapaipai global key is `${packId}-${localNumber}` (padded form).
     url: `https://trade.kapaipai.tw/card/${packId}-${localNumber}`,
     updatedAt: new Date().toISOString(),
@@ -898,7 +926,7 @@ function kpResult(packId: string, localNumber: string, price: number): PriceResu
 // for a row whose card NAME matches (whitespace-insensitive) at the same number.
 // Short-circuits on the first exact-name hit; caches each pack's detail. Only
 // runs when we have both a name and a number to match on (avoids false hits).
-async function findKapaipaiByName(num: string, name: string): Promise<PriceResult | null> {
+async function findKapaipaiByName(num: string, name: string, wantGrade: string | null): Promise<PriceResult | null> {
   const wantKey = nameKey(name);
   if (!wantKey) return null;
   const pl = await getKpPackList();
@@ -919,8 +947,8 @@ async function findKapaipaiByName(num: string, name: string): Promise<PriceResul
           r => normNum(rowLocalNumber(r, packId)) === target && nameKey(r.cardName) === wantKey,
         );
         if (!hit) return null;
-        const price = (await getKpSalePrice(packId, hit)) ?? pickKpPrice(hit);
-        return price != null ? kpResult(packId, rowLocalNumber(hit, packId), price) : null;
+        const p = await priceKpRow(packId, hit, wantGrade);
+        return p ? kpResult(packId, rowLocalNumber(hit, packId), p.price, p.condition) : null;
       }),
     );
     const found = results.find(r => r != null);
@@ -929,20 +957,26 @@ async function findKapaipaiByName(num: string, name: string): Promise<PriceResul
   return null;
 }
 
-async function lookupKapaipai(setCode: string, setName: string, num: string, name: string): Promise<PriceResult | null> {
+async function lookupKapaipai(
+  setCode: string,
+  setName: string,
+  num: string,
+  name: string,
+  wantGrade: string | null,
+): Promise<PriceResult | null> {
   // 1) Direct: resolve the item's set to a kapaipai packId and match by number.
   const packId = await resolvePackId(setCode, setName);
   if (packId) {
     const rows = await getKpPackDetail(packId);
     const picked = pickKpRowForNumber(rows, packId, normNum(num), name);
     if (picked) {
-      const price = (await getKpSalePrice(packId, picked.row)) ?? picked.price;
-      return kpResult(packId, picked.localNumber, price);
+      const p = await priceKpRow(packId, picked.row, wantGrade);
+      return kpResult(packId, picked.localNumber, p?.price ?? picked.price, p?.condition);
     }
   }
   // 2) Fallback: the set didn't resolve, the number wasn't in that pack, or the
   //    card is filed under a different packId (secret rares). Search by name.
-  return findKapaipaiByName(num, name);
+  return findKapaipaiByName(num, name, wantGrade);
 }
 
 // A zh-tw sealed product: its `原盒` row, named by packId + packCardId (see
@@ -953,8 +987,8 @@ async function lookupKapaipaiBox(packId: string, packCardId: string): Promise<Pr
   const rows = await getKpPackDetail(packId);
   const row = rows.find(r => r.packCardId === packCardId && (r.rare ?? []).includes('原盒'));
   if (!row) return null;
-  const price = (await getKpSalePrice(packId, row)) ?? pickKpPrice(row);
-  return price != null ? kpResult(packId, packCardId, price) : null;
+  const p = await priceKpRow(packId, row, null);
+  return p ? kpResult(packId, packCardId, p.price) : null;
 }
 
 export interface PriceQuery {
@@ -973,7 +1007,7 @@ export interface PriceQuery {
 // Resolve a market price from the right free source. Sealed boxes with a
 // curated id price directly off Snkrdunk (ja) or kapaipai (zh-tw). For singles:
 // zh-tw -> kapaipai (TWD), everything else -> Huca (JPY). Graded cards pass a
-// wantGrade so Huca lookups match the right slab price.
+// wantGrade so either source matches the right slab price.
 export async function resolveCardPrice(q: PriceQuery): Promise<PriceResult | null> {
   const edition = (q.edition || 'ja').trim();
   if (q.itemType === 'box' && q.snkrdunkId) {
@@ -984,7 +1018,7 @@ export async function resolveCardPrice(q: PriceQuery): Promise<PriceResult | nul
     return lookupKapaipaiBox(q.kpPackId, q.kpPackCardId);
   }
   if (edition === 'zh-tw') {
-    return lookupKapaipai(q.setCode, q.setName, q.number, q.name);
+    return lookupKapaipai(q.setCode, q.setName, q.number, q.name, q.wantGrade ?? null);
   }
   return lookupHuca(q.setCode, q.setName, q.number, q.name, q.wantGrade ?? null);
 }

@@ -23,7 +23,7 @@ import { IS_DEMO } from '../lib/demo';
 import {
   ITEM_TYPE_LABELS, CONDITION_LABELS, RARITY_OPTIONS, EDITION_LABELS, GRADING_LABELS,
   displayType, SET_CODE_BY_NAME, SERIES_OPTIONS, productForSetName, seriesLabel, setLabel,
-  priceConditionLabel, ItemTypeBadge,
+  priceConditionLabel, isRawPriceOnSlab, RAW_PRICE_ON_SLAB_LABEL, ItemTypeBadge,
 } from './collection/constants';
 import { PTCG_PRODUCTS } from '../data/ptcg-products';
 import { EMPTY_FORM, todayISO, manualPriceFields, formToItem, itemToForm, formQuantity, type FormState } from './collection/formState';
@@ -1227,6 +1227,9 @@ export function Collection() {
                           </span>
                         )}
                       </div>
+                    )}
+                    {isRawPriceOnSlab(item) && (
+                      <p className="mt-0.5 text-[10px] font-bold text-amber-400">{RAW_PRICE_ON_SLAB_LABEL}</p>
                     )}
                     {/* Provenance: price source · when fetched · condition. A graded
                         reference price on an ungraded card is flagged "參考". */}
