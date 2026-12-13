@@ -9,11 +9,11 @@ import { PRIMARY_OWNER, ownerOf } from '../src/data/collectionOwners.js';
 import { fetchWithTimeout } from '../src/lib/fetchTimeout.js';
 import { historySource } from '../src/lib/slabEstimate.js';
 
-// Runs several times a day (see _lib/refreshPlan.ts for why), each run pricing the
-// cards that have waited longest. Three jobs, in order:
-//   1. Refresh every single card's live market price from its source (Huca for
+// Runs once a day. Three jobs, in order:
+//   1. Refresh a share of the cards' live market prices (longest-waiting first, so
+//      each card comes round weekly; see _lib/refreshPlan.ts) from their source (Huca for
 //      Japanese cards, kapaipai for zh-tw) and persist it back to the row — so
-//      prices update automatically each day, not only when the user taps
+//      prices update automatically, not only when the user taps
 //      「更新價格」in the app.
 //   2. Record EACH card's price for today in collection_price_history, so
 //      "which cards moved this week" is answerable. The collection total alone
@@ -171,9 +171,10 @@ const REFRESH_CONCURRENCY = 5;
 const REFRESH_BUDGET_MS = 45_000;
 
 interface RefreshReport {
+  quota: number;     // this run's share of the weekly cycle
   refreshed: number;
   failed: string[];  // looked up, no price found
-  deferred: number;  // left for a later run: over the Huca cap, rate-limited, or out of time
+  rateLimited: boolean; // Huca cut the run short; its cards stay first in line for tomorrow
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -186,31 +187,27 @@ async function refreshPrices(supabase: any, rows: ItemRow[], deadline: number): 
       r.market_price_source !== 'manual' &&
       (r.item_type === 'single' || (r.item_type === 'box' && boxRefOf(r) != null)),
   );
-  const plan = planRefresh(priceable);
-  const report: RefreshReport = { refreshed: 0, failed: [], deferred: plan.deferred.length };
+  const { queue, quota } = planRefresh(priceable);
+  const report: RefreshReport = { quota, refreshed: 0, failed: [], rateLimited: false };
 
-  for (let i = 0; i < plan.todo.length; i += REFRESH_CONCURRENCY) {
-    if (Date.now() > deadline) {
-      report.deferred += plan.todo.length - i;
-      break;
-    }
-    await Promise.all(plan.todo.slice(i, i + REFRESH_CONCURRENCY).map(async row => {
-      if (usesHuca(row) && hucaRateLimited()) {
-        report.deferred += 1;
-      } else if (await refreshOne(supabase, row)) {
-        report.refreshed += 1;
-      } else if (usesHuca(row) && hucaRateLimited()) {
-        report.deferred += 1;
-      } else {
+  let next = 0;
+  while (report.refreshed < quota && next < queue.length && Date.now() < deadline) {
+    const batch = queue.slice(next, next + Math.min(REFRESH_CONCURRENCY, quota - report.refreshed));
+    next += batch.length;
+    await Promise.all(batch.map(async row => {
+      if (usesHuca(row) && hucaRateLimited()) return;
+      if (await refreshOne(supabase, row)) report.refreshed += 1;
+      else if (!(usesHuca(row) && hucaRateLimited())) {
         report.failed.push(`${row.name} ${row.card_number ?? ''}`.trim());
       }
     }));
   }
+  report.rateLimited = hucaRateLimited();
 
   const stale = staleRows(priceable).map(r => `${r.name} ${r.card_number ?? ''}`.trim());
-  console.log(`[snapshot-collection] refreshed ${report.refreshed}, deferred ${report.deferred}, no price ${report.failed.length}`);
+  console.log(`[snapshot-collection] refreshed ${report.refreshed}/${quota}${report.rateLimited ? ' (Huca rate-limited)' : ''}, no price ${report.failed.length}`);
   if (report.failed.length) console.warn(`[snapshot-collection] no price found: ${report.failed.join('; ')}`);
-  if (stale.length) console.warn(`[snapshot-collection] not updated for 3+ days: ${stale.join('; ')}`);
+  if (stale.length) console.warn(`[snapshot-collection] not updated for 8+ days: ${stale.join('; ')}`);
   return report;
 }
 
@@ -290,7 +287,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const rows = (items ?? []) as unknown as ItemRow[];
 
   // 1) Refresh live prices (mutates rows in place), stopping in time to write.
-  const { refreshed, failed, deferred } = await refreshPrices(
+  const { quota, refreshed, failed, rateLimited } = await refreshPrices(
     supabase,
     rows,
     startedAt + REFRESH_BUDGET_MS,
@@ -324,11 +321,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   return res.status(200).json({
     ok: true,
     date: todayIso(),
+    quota,
     refreshed,
     // Reported so cards that went unpriced are visible, rather than looking like
     // a day when nothing moved.
     failed,
-    deferred,
+    rateLimited,
     totalTwd: Math.round(totalTwd),
     itemCount,
     historyRows: history.written,

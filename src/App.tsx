@@ -133,7 +133,7 @@ function DemoApp() {
         <div className="rounded-xl border border-white/10 bg-surface px-4 py-3 text-sm text-slate-400">
           <p className="font-bold text-slate-200">寶可夢卡牌收藏庫 — 公開展示版</p>
           <p className="mt-1 leading-relaxed">
-            實際收藏資料，每日自動從日本／台灣的二手市場抓取市價並記錄歷史走勢。
+            實際收藏資料，每週自動從日本／台灣的二手市場更新市價，並每日記錄歷史走勢。
             此版本僅供瀏覽，無法新增或修改；記帳與支出分析功能不在公開版內。
           </p>
         </div>

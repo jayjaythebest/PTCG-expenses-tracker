@@ -771,7 +771,7 @@ export function Collection() {
               )}
               <span>收藏件數 <span className="text-white/90">{totalQuantity}</span></span>
               {IS_DEMO && (
-                <span>已追蹤市價 <span className="text-white/90">{pricedCount}</span> 張 · 每日更新</span>
+                <span>已追蹤市價 <span className="text-white/90">{pricedCount}</span> 張 · 每週更新</span>
               )}
             </div>
           </div>

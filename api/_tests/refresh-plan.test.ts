@@ -2,43 +2,45 @@ import { describe, it, expect } from 'vitest';
 import { planRefresh, staleRows, HUCA_LOOKUPS_PER_RUN } from '../_lib/refreshPlan';
 
 const NOW = Date.parse('2026-12-14T12:00:00Z');
-const row = (id: string, hoursAgo: number | null, over = {}) => ({
+const DAY = 86_400_000;
+const row = (id: string, daysAgo: number | null, over = {}) => ({
   id, edition: 'ja', item_type: 'single',
-  market_price_updated_at: hoursAgo == null ? null : new Date(NOW - hoursAgo * 3_600_000).toISOString(),
+  market_price_updated_at: daysAgo == null ? null : new Date(NOW - daysAgo * DAY).toISOString(),
   ...over,
 });
 
 describe('planRefresh', () => {
-  it('takes the longest-waiting cards first, never-priced ones before all', () => {
-    const { todo } = planRefresh([row('a', 24), row('b', 900), row('c', null)], NOW);
-    expect(todo.map(r => r.id)).toEqual(['c', 'b', 'a']);
-  });
-
-  it('leaves out cards an earlier run already priced today', () => {
-    expect(planRefresh([row('a', 1), row('b', 20)], NOW).todo.map(r => r.id)).toEqual(['b']);
+  it('queues the longest-waiting cards first, never-priced ones before all', () => {
+    const { queue } = planRefresh([row('a', 1), row('b', 40), row('c', null)]);
+    expect(queue.map(r => r.id)).toEqual(['c', 'b', 'a']);
   });
 
   it('caps Huca lookups but not zh-tw cards or boxes', () => {
     const ja = Array.from({ length: 60 }, (_, i) => row(`j${i}`, 100 - i));
-    const rest = [row('zh', 20, { edition: 'zh-tw' }), row('box', 20, { item_type: 'box' })];
-    const { todo, deferred } = planRefresh([...ja, ...rest], NOW);
-    expect(todo).toHaveLength(HUCA_LOOKUPS_PER_RUN + 2);
-    expect(deferred.map(r => r.id)).toEqual(ja.slice(HUCA_LOOKUPS_PER_RUN).map(r => r.id));
+    const rest = [row('zh', 1, { edition: 'zh-tw' }), row('box', 1, { item_type: 'box' })];
+    const { queue } = planRefresh([...ja, ...rest]);
+    expect(queue).toHaveLength(HUCA_LOOKUPS_PER_RUN + 2);
+    expect(queue.map(r => r.id)).toEqual(expect.arrayContaining(['zh', 'box', 'j0']));
   });
 
-  it('covers a 130-card collection within the four daily runs', () => {
-    let rows = Array.from({ length: 130 }, (_, i) => row(`j${i}`, 24));
-    for (let run = 0; run < 4; run++) {
-      const now = NOW + run * 3_600_000;
-      const done = new Set(planRefresh(rows, now).todo.map(r => r.id));
-      rows = rows.map(r => (done.has(r.id) ? { ...r, market_price_updated_at: new Date(now).toISOString() } : r));
+  it('prices every card weekly, evenly, despite unpriceable cards and a missed day', () => {
+    const rows = Array.from({ length: 184 }, (_, i) => row(`j${i}`, 0));
+    const broken = new Set(['j3', 'j90']);
+    const perDay: number[] = [];
+    for (let day = 1; day <= 30; day++) {
+      if (day === 10) continue;
+      const { queue, quota } = planRefresh(rows);
+      const done = queue.filter(r => !broken.has(r.id)).slice(0, quota);
+      for (const r of done) r.market_price_updated_at = new Date(NOW + day * DAY).toISOString();
+      perDay.push(done.length);
+      expect(staleRows(rows.filter(r => !broken.has(r.id)), 7, NOW + day * DAY)).toEqual([]);
     }
-    expect(planRefresh(rows, NOW + 4 * 3_600_000).todo).toEqual([]);
+    expect(new Set(perDay)).toEqual(new Set([31]));
   });
 });
 
 describe('staleRows', () => {
-  it('flags cards nothing has priced for days', () => {
-    expect(staleRows([row('a', 24), row('b', 100), row('c', null)], 3, NOW).map(r => r.id)).toEqual(['b', 'c']);
+  it('flags cards that missed their weekly turn', () => {
+    expect(staleRows([row('a', 6), row('b', 9), row('c', null)], 8, NOW).map(r => r.id)).toEqual(['b', 'c']);
   });
 });
