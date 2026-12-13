@@ -87,9 +87,21 @@ const kpListingCache = new Map<string, { at: number; listings: KpListing[] }>();
 // to all of them: Huca, kapaipai, Snkrdunk and TCGdex are other people's
 // servers, and one hung socket would otherwise spend the caller's entire 60s
 // budget — killing the daily cron mid-batch.
+//
+// Huca answers 429 with `retry-after: 60` past ~60 requests a minute. Until that
+// passes, further Huca reads are skipped, and hucaRateLimited() lets the cron
+// tell "try this card later" from "this card has no price".
+let hucaBlockedUntil = 0;
+export const hucaRateLimited = (now = Date.now()): boolean => now < hucaBlockedUntil;
+
 async function fetchJson<T>(url: string): Promise<T | null> {
+  const isHuca = url.startsWith(HUCA_API);
+  if (isHuca && hucaRateLimited()) return null;
   try {
     const res = await fetchWithTimeout(url, { headers: { 'User-Agent': UA } });
+    if (isHuca && res.status === 429) {
+      hucaBlockedUntil = Date.now() + (Number(res.headers.get('retry-after')) || 60) * 1000;
+    }
     if (!res.ok) return null;
     return (await res.json()) as T;
   } catch {

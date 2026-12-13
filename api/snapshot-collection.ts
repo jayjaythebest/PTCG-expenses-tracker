@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
-import { resolveCardPrice, buildWantGrade } from './_lib/pricing.js';
+import { resolveCardPrice, buildWantGrade, hucaRateLimited } from './_lib/pricing.js';
+import { planRefresh, staleRows, usesHuca } from './_lib/refreshPlan.js';
 import { supabaseUrl, serviceRoleKey } from './_lib/env.js';
 import { PTCG_PRODUCTS } from '../src/data/ptcg-products.js';
 import { boxSnkrdunkId, zhBoxOf } from '../src/data/ptcg-boxes.js';
@@ -8,7 +9,8 @@ import { PRIMARY_OWNER, ownerOf } from '../src/data/collectionOwners.js';
 import { fetchWithTimeout } from '../src/lib/fetchTimeout.js';
 import { historySource } from '../src/lib/slabEstimate.js';
 
-// Daily cron. Three jobs, in order:
+// Runs several times a day (see _lib/refreshPlan.ts for why), each run pricing the
+// cards that have waited longest. Three jobs, in order:
 //   1. Refresh every single card's live market price from its source (Huca for
 //      Japanese cards, kapaipai for zh-tw) and persist it back to the row — so
 //      prices update automatically each day, not only when the user taps
@@ -40,6 +42,7 @@ interface ItemRow {
   market_price_currency: string | null;
   market_price_source: string | null;
   market_price_condition: string | null;
+  market_price_updated_at: string | null;
   current_value: number | null;
   quantity: number | null;
   is_graded: boolean | null;
@@ -148,6 +151,7 @@ async function refreshOne(supabase: any, row: ItemRow): Promise<boolean> {
     row.market_price_currency = currency;
     row.market_price_source = source;
     row.market_price_condition = p.condition ?? null;
+    row.market_price_updated_at = p.updatedAt;
     return true;
   } catch {
     // leave the previous price in place
@@ -166,12 +170,14 @@ const REFRESH_CONCURRENCY = 5;
 // and the row can't be recomputed later because it IS the history.
 const REFRESH_BUDGET_MS = 45_000;
 
+interface RefreshReport {
+  refreshed: number;
+  failed: string[];  // looked up, no price found
+  deferred: number;  // left for a later run: over the Huca cap, rate-limited, or out of time
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function refreshPrices(
-  supabase: any,
-  rows: ItemRow[],
-  deadline: number,
-): Promise<{ refreshed: number; skipped: number; timedOut: boolean }> {
+async function refreshPrices(supabase: any, rows: ItemRow[], deadline: number): Promise<RefreshReport> {
   // Singles always; boxes only when they map to a curated Snkrdunk id (ja) or
   // kapaipai listing (zh-tw). Manual overrides are skipped so the cron never
   // clobbers a hand-set price.
@@ -180,19 +186,32 @@ async function refreshPrices(
       r.market_price_source !== 'manual' &&
       (r.item_type === 'single' || (r.item_type === 'box' && boxRefOf(r) != null)),
   );
-  let refreshed = 0;
-  let i = 0;
-  for (; i < priceable.length; i += REFRESH_CONCURRENCY) {
-    if (Date.now() > deadline) break;
-    const batch = priceable.slice(i, i + REFRESH_CONCURRENCY);
-    const results = await Promise.all(batch.map(row => refreshOne(supabase, row)));
-    refreshed += results.filter(Boolean).length;
+  const plan = planRefresh(priceable);
+  const report: RefreshReport = { refreshed: 0, failed: [], deferred: plan.deferred.length };
+
+  for (let i = 0; i < plan.todo.length; i += REFRESH_CONCURRENCY) {
+    if (Date.now() > deadline) {
+      report.deferred += plan.todo.length - i;
+      break;
+    }
+    await Promise.all(plan.todo.slice(i, i + REFRESH_CONCURRENCY).map(async row => {
+      if (usesHuca(row) && hucaRateLimited()) {
+        report.deferred += 1;
+      } else if (await refreshOne(supabase, row)) {
+        report.refreshed += 1;
+      } else if (usesHuca(row) && hucaRateLimited()) {
+        report.deferred += 1;
+      } else {
+        report.failed.push(`${row.name} ${row.card_number ?? ''}`.trim());
+      }
+    }));
   }
-  const skipped = Math.max(0, priceable.length - i);
-  if (skipped > 0) {
-    console.warn(`[snapshot-collection] price budget spent; ${skipped} card(s) keep yesterday's price`);
-  }
-  return { refreshed, skipped, timedOut: skipped > 0 };
+
+  const stale = staleRows(priceable).map(r => `${r.name} ${r.card_number ?? ''}`.trim());
+  console.log(`[snapshot-collection] refreshed ${report.refreshed}, deferred ${report.deferred}, no price ${report.failed.length}`);
+  if (report.failed.length) console.warn(`[snapshot-collection] no price found: ${report.failed.join('; ')}`);
+  if (stale.length) console.warn(`[snapshot-collection] not updated for 3+ days: ${stale.join('; ')}`);
+  return report;
 }
 
 // Persist today's per-card prices so "which cards moved" is answerable later.
@@ -261,7 +280,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // cron's snapshot would disagree with the app and the trend line would step.
   const { data: items, error } = await supabase
     .from('collection_items')
-    .select('id, name, set_name, card_number, edition, item_type, market_price, market_price_currency, market_price_source, market_price_condition, current_value, quantity, is_graded, grading_company, grade, owner')
+    .select('id, name, set_name, card_number, edition, item_type, market_price, market_price_currency, market_price_source, market_price_condition, market_price_updated_at, current_value, quantity, is_graded, grading_company, grade, owner')
     .is('deleted_at', null);
 
   if (error) {
@@ -271,7 +290,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const rows = (items ?? []) as unknown as ItemRow[];
 
   // 1) Refresh live prices (mutates rows in place), stopping in time to write.
-  const { refreshed, skipped, timedOut } = await refreshPrices(
+  const { refreshed, failed, deferred } = await refreshPrices(
     supabase,
     rows,
     startedAt + REFRESH_BUDGET_MS,
@@ -306,9 +325,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     ok: true,
     date: todayIso(),
     refreshed,
-    // Reported so a run that ran out of time is visible in the cron log rather
-    // than looking like a day when nothing moved.
-    ...(timedOut ? { skipped, timedOut } : {}),
+    // Reported so cards that went unpriced are visible, rather than looking like
+    // a day when nothing moved.
+    failed,
+    deferred,
     totalTwd: Math.round(totalTwd),
     itemCount,
     historyRows: history.written,

@@ -84,6 +84,8 @@ it names.** The short version:
 
 The cron endpoints (`api/weekly-summary.ts`, `api/snapshot-collection.ts`) use the service-role key, which bypasses RLS — tightening policies never breaks them. They authenticate with a `CRON_SECRET` bearer check, because Vercel Cron has no Supabase session.
 
+`api/snapshot-collection.ts` is scheduled **four times a day** (12:00–15:00 UTC, all the same Taiwan calendar day) on purpose. Huca returns 429 past ~60 requests/minute, so one run can't price every Japanese single; each run takes the longest-waiting cards (`api/_lib/refreshPlan.ts`) and skips any priced in the last 12 hours. Collapsing it back to one run silently freezes most Japanese prices. Past ~200 Japanese singles, add a fifth run.
+
 Every other endpoint under `api/` spends paid AI quota or hits a rate-limited scraping source, and Vercel serves it to anyone who knows the deployment URL. So each one starts with `requireUser` from `api/_lib/auth.ts`, which verifies the caller's Supabase access token and otherwise answers 401. The 401 is sent with `Cache-Control: no-store` — these routes answer successes with `public, s-maxage=…`, and a cached 401 would lock signed-in users out for the whole TTL, so keep the `requireUser` call **above** the `setHeader` lines.
 
 ## Setup

@@ -11,6 +11,18 @@
     },
     {
       "path": "/api/snapshot-collection",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/snapshot-collection",
+      "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/snapshot-collection",
+      "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/snapshot-collection",
       "schedule": "0 15 * * *"
     },
     {
