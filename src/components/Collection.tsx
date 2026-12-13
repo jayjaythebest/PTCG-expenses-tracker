@@ -12,7 +12,7 @@ import { itemDay, matchesDateFilter, monthCounts, type DateFilter } from '../lib
 import { toTwd, estValue, valueChange, itemChangesByHistory } from '../lib/collectionValue';
 import { usePriceHistory } from '../lib/usePriceHistory';
 import { useValueSnapshots } from '../lib/useValueSnapshots';
-import { fetchCardPrice, fetchFxJpyToTwd, type CardPrice } from '../lib/pricing';
+import { fetchCardPrice, fetchFxJpyToTwd } from '../lib/pricing';
 import { findMergeCandidates, findDuplicateGroups, planMerge } from '../lib/mergeCandidates';
 import { ConfirmDialog } from './ConfirmDialog';
 import { IS_DEMO } from '../lib/demo';
@@ -33,7 +33,7 @@ import { MergePromptModal } from './collection/MergePromptModal';
 import { BatchScanModal, type BatchAddRow } from './collection/BatchScanModal';
 import { DuplicateMergeModal } from './collection/DuplicateMergeModal';
 import { CardDetailModal } from './collection/CardDetailModal';
-import { Plus, Trash2, Pencil, TrendingUp, TrendingDown, RefreshCw, Search, ArrowUp, ArrowDown, RotateCcw, ChevronDown, Layers, ScanLine } from 'lucide-react';
+import { Plus, Trash2, Pencil, TrendingUp, TrendingDown, Search, ArrowUp, ArrowDown, RotateCcw, ChevronDown, Layers, ScanLine } from 'lucide-react';
 
 type FilterType = 'all' | CollectionItemType;
 type SortKey = 'value' | 'pnl' | 'name' | 'date';
@@ -112,10 +112,6 @@ export function Collection() {
   // message can't be missed but also doesn't block the page.
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [fxRate, setFxRate] = useState(0.2); // JPY -> TWD, refined from /api/fx
-  const [refreshing, setRefreshing] = useState(false);
-  const [priceProgress, setPriceProgress] = useState<{ done: number; total: number } | null>(null);
-  const [refreshErrors, setRefreshErrors] = useState<string[]>([]); // card names that failed to price
-  const [refreshDone, setRefreshDone] = useState<number | null>(null); // count priced on last refresh
 
   useEffect(() => {
     fetchFxJpyToTwd().then(setFxRate).catch(() => {});
@@ -259,32 +255,19 @@ export function Collection() {
     return zh ? { kpPackId: zh.kpPackId, kpPackCardId: zh.kpPackCardId } : undefined;
   };
 
-  // Items we can auto-price: every single (ja -> Huca, zh-tw -> kapaipai) plus
-  // boxes that have a curated id (ja -> Snkrdunk, zh-tw -> kapaipai). Manual overrides are
-  // excluded so "更新價格" never clobbers a price the user set by hand.
-  const priceable = items.filter(
-    i => (i.itemType === 'single' || boxRefOf(i) != null) && i.marketPriceSource !== 'manual',
-  );
-
-  // Fetch and store the live price for ONE item. Shared by the bulk 「更新價格」
-  // and the per-card button in the detail modal, so both route to the same
+  // Fetch and store the live price for ONE item. Shared by the per-card
+  // 「更新價格」 in the detail modal and the first-time pricing below, so both route to the same
   // source, pass the same grading intent, and — importantly — both LEAVE THE
   // STORED PRICE ALONE when the lookup comes back empty. A blank/stale price is
   // the honest outcome; overwriting with a guess is not.
   const repriceOne = async (
     item: CollectionItem,
-    // Shared across one bulk run: rows that resolve to the SAME lookup must end
-    // up with the same figure and the same timestamp. Without it, two rows of
-    // one product (a duplicate pair, or the same box under two owners) get two
-    // separate fetches, and any move in the source between them shows up in the
-    // gallery as one product listed at two different prices.
-    cache?: Map<string, CardPrice | null>,
   ): Promise<{ ok: boolean; price?: number; currency?: string }> => {
     const edition = item.edition ?? 'ja';
     // ja: Huca resolves by set code (from our local map). zh-tw: kapaipai
     // resolves by set name (no local zh-tw set-code map).
     const setCode = SET_CODE_BY_NAME[item.setName] ?? '';
-    const params = {
+    const p = await fetchCardPrice({
       setCode,
       setName: item.setName,
       number: item.cardNumber,
@@ -295,15 +278,7 @@ export function Collection() {
       grade: item.grade,
       itemType: displayType(item.itemType),
       ...boxRefOf(item),
-    };
-    const key = JSON.stringify(params);
-    let p: CardPrice | null;
-    if (cache?.has(key)) {
-      p = cache.get(key)!;
-    } else {
-      p = await fetchCardPrice(params);
-      cache?.set(key, p);
-    }
+    });
     if (!p || p.price == null) return { ok: false };
     const currency = p.currency ?? (edition === 'zh-tw' ? 'TWD' : 'JPY');
     await updateItem(item.id, {
@@ -319,8 +294,8 @@ export function Collection() {
   // Re-price just the card open in the detail modal.
   const handleRepriceOne = async (item: CollectionItem) => {
     if (pricingId) return;
-    // The bulk refresh skips manual prices outright; here the user is asking for
-    // this specific card, so offer it — but say plainly what will be lost.
+    // The cron skips manual prices outright; here the user is asking for this
+    // specific card, so offer it — but say plainly what will be lost.
     if (item.marketPriceSource === 'manual') {
       setConfirmAsk({
         title: '會蓋掉你手動輸入的價格',
@@ -349,37 +324,6 @@ export function Collection() {
     }
   };
 
-  const handleRefreshPrices = async () => {
-    if (refreshing || priceable.length === 0) return;
-    setRefreshing(true);
-    setPriceProgress({ done: 0, total: priceable.length });
-    setRefreshErrors([]);
-    setRefreshDone(null);
-    // Refresh the FX rate alongside prices so the display stays consistent.
-    fetchFxJpyToTwd().then(setFxRate).catch(() => {});
-    let done = 0;
-    let ok = 0;
-    const failed: string[] = [];
-    // One lookup per distinct product for the whole run — see repriceOne.
-    const runCache = new Map<string, CardPrice | null>();
-    for (const item of priceable) {
-      try {
-        const r = await repriceOne(item, runCache);
-        if (r.ok) ok += 1;
-        else failed.push(item.name);
-      } catch (err) {
-        console.error('price refresh failed for', item.name, err);
-        failed.push(item.name);
-      }
-      done += 1;
-      setPriceProgress({ done, total: priceable.length });
-    }
-    setRefreshing(false);
-    setPriceProgress(null);
-    setRefreshErrors(failed);
-    setRefreshDone(ok);
-  };
-
   // Price anything that has never been priced, as soon as the gallery loads.
   // Otherwise a row whose first lookup had nothing to go on — a box added
   // before its Snkrdunk id was mapped, a card saved under the wrong set and
@@ -389,7 +333,7 @@ export function Collection() {
   // render.
   const [autoPriced] = useState(() => new Set<string>());
   useEffect(() => {
-    if (IS_DEMO || loading || refreshing) return;
+    if (IS_DEMO || loading) return;
     const todo = allItems.filter(i =>
       i.marketPrice == null && !i.marketPriceUpdatedAt && !autoPriced.has(i.id)
       && (i.itemType === 'single' || boxRefOf(i) != null));
@@ -405,11 +349,11 @@ export function Collection() {
       }
     })();
     // repriceOne/boxRefOf are recreated every render; the item list is the trigger.
-  }, [allItems, loading, refreshing]);
+  }, [allItems, loading]);
 
   // Resolve the live market price for a single card so a newly added row shows
-  // its current value immediately (previously ONLY the "更新價格" button did
-  // this, so freshly added cards had a blank estimate). Non-singles and lookup
+  // its current value immediately instead of a blank estimate until
+  // the cron reaches it. Non-singles and lookup
   // failures pass through unpriced. ja -> Huca (JPY), zh-tw -> kapaipai (TWD).
   const withMarketPrice = async (
     item: Omit<CollectionItem, 'id' | 'createdAt'>,
@@ -489,7 +433,7 @@ export function Collection() {
 
   // The batch-scan commit. Each reviewed row is either a new card (priced on the
   // way in, exactly like a single add) or extra copies of a row already here.
-  // Sequential, like 更新價格: a dozen parallel price lookups against the same
+  // Sequential: a dozen parallel price lookups against the same
   // scraped source is how it starts answering 429.
   const handleBatchAdd = async (rows: BatchAddRow[]) => {
     if (rows.length === 0) return;
@@ -673,8 +617,6 @@ export function Collection() {
     setShowGraveyard(false);
     setShowDupMerge(false);
     setPriceMsg(null);
-    setRefreshDone(null);
-    setRefreshErrors([]);
     setActionMsg(null);
     setConfirmAsk(null);
   };
@@ -813,20 +755,6 @@ export function Collection() {
                 {sortDir === 'asc' ? <ArrowUp className="w-4 h-4" /> : <ArrowDown className="w-4 h-4" />}
               </button>
             </div>
-
-            {!IS_DEMO && priceable.length > 0 && (
-              <button
-                onClick={handleRefreshPrices}
-                disabled={refreshing}
-                title="更新市場價格（日文卡 Huca、繁中卡 卡拍拍）"
-                className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-bold bg-white/5 border border-white/10 text-slate-400 hover:text-poke-accent hover:border-poke-accent transition-colors disabled:opacity-60"
-              >
-                <RefreshCw className={cn('w-4 h-4', refreshing && 'animate-spin')} />
-                {refreshing && priceProgress
-                  ? `${priceProgress.done}/${priceProgress.total}`
-                  : '更新價格'}
-              </button>
-            )}
 
             {!IS_DEMO && (
               <button
@@ -1040,26 +968,6 @@ export function Collection() {
             onClick={() => setActionMsg(null)}
             className="ml-auto text-slate-500 hover:text-slate-300 font-bold"
             aria-label="關閉"
-          >
-            ×
-          </button>
-        </div>
-      )}
-
-      {/* Price refresh result: surface failures instead of only console.error */}
-      {!refreshing && refreshDone != null && (
-        <div className="rounded-xl border border-white/10 bg-surface px-3 py-2 text-xs">
-          <span className="font-bold text-emerald-400">已更新 {refreshDone} 張價格</span>
-          {refreshErrors.length > 0 && (
-            <span className="text-slate-400">
-              {' · '}
-              <span className="font-bold text-red-400">{refreshErrors.length} 張未取得價格</span>
-              ：{refreshErrors.slice(0, 8).join('、')}{refreshErrors.length > 8 ? ' …' : ''}
-            </span>
-          )}
-          <button
-            onClick={() => { setRefreshDone(null); setRefreshErrors([]); }}
-            className="ml-2 text-slate-500 hover:text-slate-300 font-bold"
           >
             ×
           </button>

@@ -22,7 +22,7 @@ src/
     ExpenseList.tsx       # List + filter
     Login.tsx             # Email/password sign-in — the whole app sits behind it
     ConfirmDialog.tsx     # In-app replacement for window.confirm()
-    Collection.tsx        # 圖庫 container: owner tabs, filters, grid, bulk reprice
+    Collection.tsx        # 圖庫 container: owner tabs, filters, grid
     collection/           # The pieces Collection.tsx composes
       constants.tsx       #   labels, set-code maps, ItemTypeBadge / Thumb
       formState.ts        #   FormState + formToItem / itemToForm

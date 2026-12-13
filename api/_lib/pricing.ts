@@ -1,6 +1,6 @@
 // Shared card-price resolver used by BOTH the on-demand endpoint
 // (/api/card-price) and the daily cron (/api/snapshot-collection), so prices
-// refresh automatically every day — not only when the user taps 「更新價格」.
+// refresh automatically — not only when the user taps 「更新價格」.
 //
 // Japanese cards -> Huca (huca.tw, JPY, backed by Snkrdunk transactions).
 // Traditional-Chinese (zh-tw) cards -> kapaipai (trade.kapaipai.tw, TWD).

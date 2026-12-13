@@ -21,9 +21,8 @@ function DetailRow({ label, value }: { label: string; value: React.ReactNode }) 
 
 // Tapping a card in the gallery opens this: the artwork big enough to actually
 // look at, the details that don't fit on a tile, and the per-card actions.
-// 「更新價格」 here re-prices JUST this card — the bulk refresh walks every
-// priceable item one request at a time, which is a long wait when you only
-// care about the card you're looking at.
+// 「更新價格」 here re-prices JUST this card. There is no bulk refresh on purpose:
+// the cron brings every card round weekly (api/_lib/refreshPlan.ts).
 export function CardDetailModal({
   item,
   estTwd,

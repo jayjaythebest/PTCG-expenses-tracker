@@ -47,7 +47,7 @@ export const todayISO = () => {
 };
 
 // Market-price fields for a manual override. Stamped source 'manual' so the
-// auto-refresh (client button + daily cron) leaves it alone. Stored in TWD —
+// auto-refresh (the cron) leaves it alone. Stored in TWD —
 // that's what the user reads off 蝦皮/樂天/local marketplaces.
 export function manualPriceFields(value: string): Partial<CollectionItem> {
   return {
