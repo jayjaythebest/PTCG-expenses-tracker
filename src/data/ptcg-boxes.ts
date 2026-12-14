@@ -51,6 +51,9 @@ const SNKRDUNK_BOX_ID_JA_BY_NAME: Record<string, number> = {
   'スペシャルBOX ポケモンセンターフクオカ': 618444,
   // Shares the m6a code with the standard box (see the note above), hence by name.
   '30th CELEBRATION FUTURISTIC BOX': 881424,
+  'スペシャルデッキセットMEGA メガオーダイル・メガカイリュー・メガゲンガー': 921659,
+  // 30th CELEBRATION カードセット（御三家）is deliberately absent: Snkrdunk stopped
+  // handling it (ids 914805 / 890731 return nothing, checked 2026-12-14).
 };
 
 const findByCode = <T,>(map: Record<string, T>, setCode: string): T | undefined => {

@@ -8,6 +8,7 @@ describe('boxSnkrdunkId', () => {
 
   it('resolves a special ja box by its set name', () => {
     expect(boxSnkrdunkId('', 'ja', 'スペシャルBOX ポケモンセンターフクオカ')).toBe(618444);
+    expect(boxSnkrdunkId('', 'ja', 'スペシャルデッキセットMEGA メガオーダイル・メガカイリュー・メガゲンガー')).toBe(921659);
   });
 
   it('never answers for a zh-tw box', () => {
