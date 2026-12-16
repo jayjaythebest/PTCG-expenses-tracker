@@ -51,7 +51,16 @@ const ZH_NAME_OVERRIDES = {
 const ZH_VIA_KAPAIPAI = new Set([
   'M1L', 'M1S', 'M2', 'M2A', 'M3', 'M4', 'M5', 'M6', 'M6A', 'MF', 'M7',
   'SV11B', 'SV11W',
+  'S11',
 ]);
+
+// Sets whose TCGdex zh-tw record exists but is wrong, so the "TCGdex now has a
+// zh-tw record — drop it from ZH_VIA_KAPAIPAI" check must not fire on it. Each
+// restates what TCGdex reports, so a fix on their side fails the check loudly.
+const TCGDEX_ZH_CORRUPT = {
+  // Reports 「三連音爆」, the name it also gives a dozen unrelated sets.
+  S11: '三連音爆',
+};
 
 // TCGdex also lags actual RELEASES, not just translations: M6 was on sale, Huca
 // priced it and kapaipai listed 116 of its cards, while /v2/ja/sets/M6 was still
@@ -189,6 +198,14 @@ async function main() {
             }
           }
           else if (kpName !== nameZh) problems.push(`${code}: nameZh '${nameZh}' but kapaipai says '${kpName}'`);
+          else if (TCGDEX_ZH_CORRUPT[id]) {
+            if (twById.get(id) !== TCGDEX_ZH_CORRUPT[id]) {
+              problems.push(
+                `${code}: TCGDEX_ZH_CORRUPT assumes TCGdex reports '${TCGDEX_ZH_CORRUPT[id]}', but it now reports `
+                + `'${twById.get(id) ?? '(none)'}' — recheck and drop it from TCGDEX_ZH_CORRUPT / ZH_VIA_KAPAIPAI`,
+              );
+            }
+          }
           else if (twById.has(id)) {
             problems.push(`${code}: TCGdex now has a zh-tw record — drop it from ZH_VIA_KAPAIPAI`);
           }

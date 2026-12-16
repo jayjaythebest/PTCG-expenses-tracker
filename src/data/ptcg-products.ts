@@ -100,8 +100,9 @@ export const PTCG_PRODUCTS: PtcgProduct[] = [
   { code: 's10a', name: 'ダークファンタズマ',       series: 'ソード＆シールド', nameZh: '黑暗亡靈' },
   { code: 's10b', name: 'Pokémon GO',               series: 'ソード＆シールド', nameZh: 'Pokémon GO' },
   // TCGdex's zh-tw record for S11 is corrupted (it reports 「三連音爆」, the name
-  // it also gives a dozen unrelated sets), so nameZh is left off rather than wrong.
-  { code: 's11',  name: 'ロストアビス',             series: 'ソード＆シールド' },
+  // it also gives a dozen unrelated sets), so nameZh is verified against kapaipai
+  // instead (TCGDEX_ZH_CORRUPT in scripts/verify-sets.mjs).
+  { code: 's11',  name: 'ロストアビス',             series: 'ソード＆シールド', nameZh: '迷途深淵' },
   { code: 's11a', name: '白熱のアルカナ',           series: 'ソード＆シールド', nameZh: '白熱奧祕' },
   { code: 's12',  name: 'パラダイムトリガー',       series: 'ソード＆シールド', nameZh: '思維激盪' },
   { code: 's12a', name: 'VSTARユニバース',          series: 'ソード＆シールド', nameZh: '天地萬物VSTAR' },
