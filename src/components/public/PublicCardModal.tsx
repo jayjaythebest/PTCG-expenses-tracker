@@ -1,15 +1,16 @@
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
 import type { PublicCard } from '../../../api/_lib/publicProfile';
+import { cn } from '../../lib/utils';
 import { EDITION_LABELS, setLabel, seriesLabel } from '../collection/constants';
-import { CardArt, GradeBadge, gradeLabel } from './PublicCardTile';
+import { CardFrame, gradeLabel } from './PublicCardTile';
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   if (value == null || value === '') return null;
   return (
-    <div className="flex items-baseline justify-between gap-3 py-2 border-b border-white/5 last:border-0">
-      <dt className="text-xs font-bold text-slate-500 shrink-0">{label}</dt>
-      <dd className="text-sm font-bold text-slate-200 text-right break-all">{value}</dd>
+    <div className="flex items-baseline justify-between gap-4 py-2.5 border-b border-neutral-100 last:border-0">
+      <dt className="text-[13px] text-neutral-500 shrink-0">{label}</dt>
+      <dd className="text-sm font-medium text-neutral-900 text-right break-all">{value}</dd>
     </div>
   );
 }
@@ -18,7 +19,7 @@ const twd = (n: number) => `NT$${n.toLocaleString('zh-TW')}`;
 
 export function CardDetails({ card, className }: { card: PublicCard; className?: string }) {
   return (
-    <dl className={className}>
+    <dl className={cn('m-0', className)}>
       <Row label="卡名" value={card.name} />
       <Row label="系列" value={card.series ? seriesLabel(card.series) : null} />
       <Row label="彈別" value={setLabel(card.setName)} />
@@ -47,32 +48,29 @@ export function PublicCardModal({ card, onClose }: { card: PublicCard; onClose: 
   }, [onClose]);
 
   // dvh, not vh: on iOS Safari 100vh includes the area under the address and
-  // tool bars, so a vh-capped sheet hangs off both ends of the screen. Not
-  // .poke-card either — it is unlayered CSS with overflow-hidden, which beats
-  // the overflow-y-auto utility and leaves the sheet unscrollable.
+  // tool bars, so a vh-capped sheet hangs off both ends of the screen.
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-neutral-900/40 backdrop-blur-sm sm:p-6"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={card.name}
     >
       <div
-        className="w-full sm:max-w-3xl max-h-[90dvh] overflow-y-auto overscroll-contain bg-surface border border-white/10 shadow-lg shadow-black/40 rounded-t-2xl sm:rounded-2xl pb-[env(safe-area-inset-bottom)]"
+        className="w-full sm:max-w-3xl max-h-[90dvh] overflow-y-auto overscroll-contain bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl pb-[env(safe-area-inset-bottom)]"
         onClick={e => e.stopPropagation()}
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-4 py-3 bg-surface/95 backdrop-blur border-b border-white/10">
-          <h2 className="font-black text-slate-100 truncate">{card.name}</h2>
-          <button onClick={onClose} aria-label="關閉" className="p-2 -mr-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-white/5">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-3 bg-white/95 backdrop-blur border-b border-neutral-100">
+          <h2 className="m-0 text-base font-semibold text-neutral-900 truncate">{card.name}</h2>
+          <button onClick={onClose} aria-label="關閉" className="w-11 h-11 -mr-2 flex items-center justify-center rounded-full text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="grid sm:grid-cols-2 gap-5 p-4 sm:p-6">
-          <div className="relative mx-auto w-full max-w-[260px] sm:max-w-[300px] aspect-[63/88] rounded-xl overflow-hidden bg-ink border border-white/10">
-            <CardArt card={card} eager />
-            {card.grading && <GradeBadge grading={card.grading} className="absolute top-2 right-2 text-xs" />}
+        <div className="grid sm:grid-cols-2 gap-8 p-6 sm:p-8">
+          <div className="mx-auto w-full max-w-[240px] sm:max-w-[280px] pb-3">
+            <CardFrame card={card} eager size="lg" />
           </div>
           <CardDetails card={card} />
         </div>

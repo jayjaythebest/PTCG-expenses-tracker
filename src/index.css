@@ -36,3 +36,25 @@
 .poke-input {
   @apply w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-slate-100 placeholder:text-slate-500 focus:border-poke-accent focus:outline-none transition-colors;
 }
+
+/* Public page: the rainbow frame around a graded card. The angle is a
+   registered property so it can animate; on hover the colours turn. */
+@property --holo-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 210deg;
+}
+
+.holo-frame {
+  background: conic-gradient(from var(--holo-angle), #f9a8d4, #fde68a, #86efac, #7dd3fc, #c4b5fd, #f9a8d4);
+}
+
+@keyframes holo-spin {
+  to { --holo-angle: 570deg; }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .group:hover .holo-frame {
+    animation: holo-spin 3.5s linear infinite;
+  }
+}

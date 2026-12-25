@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { PublicCard } from '../../../api/_lib/publicProfile';
 import { cn } from '../../lib/utils';
 import { CardDetails } from './PublicCardModal';
-import { CardArt, GradeBadge } from './PublicCardTile';
+import { CardFrame } from './PublicCardTile';
 
 // 單張瀏覽: one card per screen, swiped sideways. Native scroll-snap does the
 // swiping (momentum, rubber-banding, trackpads) so there is no gesture code;
@@ -40,13 +40,13 @@ export function PublicCardCarousel({ cards }: { cards: PublicCard[] }) {
     if (el && el.clientWidth) setIndex(Math.round(el.scrollLeft / el.clientWidth));
   };
 
-  const arrow = 'hidden sm:flex absolute top-[38%] -translate-y-1/2 z-10 w-11 h-11 items-center justify-center rounded-full bg-black/60 border border-white/10 text-slate-100 hover:bg-black/80 disabled:opacity-0 transition-opacity';
+  const arrow = 'hidden sm:flex absolute top-[38%] -translate-y-1/2 z-10 w-11 h-11 items-center justify-center rounded-full bg-white border border-neutral-200 text-neutral-700 shadow-sm hover:text-neutral-900 hover:border-neutral-300 disabled:opacity-0 transition-opacity';
 
   return (
     <section aria-roledescription="carousel" aria-label="單張瀏覽">
-      <p className="mb-3 text-center text-xs font-black text-slate-400 tabular-nums">
+      <p className="mb-4 text-center text-xs font-medium text-neutral-500 tabular-nums">
         {index + 1} / {cards.length}
-        <span className="sm:hidden font-bold text-slate-600"> · 左右滑動</span>
+        <span className="sm:hidden"> · 左右滑動</span>
       </p>
       <div className="relative">
         <button type="button" aria-label="上一張" className={cn(arrow, 'left-0')} disabled={index === 0} onClick={() => go(index - 1)}>
@@ -70,14 +70,12 @@ export function PublicCardCarousel({ cards }: { cards: PublicCard[] }) {
             >
               <div className="max-w-3xl mx-auto grid sm:grid-cols-2 gap-5 sm:gap-8 items-start">
                 {/* Height-capped so the card and the start of its details share
-                    the first screen on a phone. */}
-                <div className="relative mx-auto aspect-[63/88] h-[min(62dvh,calc((100vw-2.5rem)*88/63))] sm:h-auto sm:w-full rounded-2xl overflow-hidden bg-surface border border-white/10 shadow-xl shadow-black/40">
-                  {/* Only the neighbours load eagerly; the rest wait until
-                      they are scrolled near. */}
-                  <CardArt card={c} eager={Math.abs(i - index) <= 1} />
-                  {c.grading && <GradeBadge grading={c.grading} className="absolute top-2 right-2 text-xs" />}
+                    the first screen on a phone. Only the neighbours load
+                    eagerly; the rest wait until they are scrolled near. */}
+                <div className="mx-auto pb-4 w-[min(100%,calc(58dvh*63/88))] sm:w-full">
+                  <CardFrame card={c} eager={Math.abs(i - index) <= 1} size="lg" />
                 </div>
-                <CardDetails card={c} className="poke-card px-4 py-2" />
+                <CardDetails card={c} className="rounded-2xl border border-neutral-200 bg-white px-5 py-2" />
               </div>
             </article>
           ))}
