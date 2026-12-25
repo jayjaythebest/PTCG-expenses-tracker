@@ -4,6 +4,10 @@ import type { PublicCard } from '../../../api/_lib/publicProfile';
 import { cn } from '../../lib/utils';
 import { facetValues, type FilterMode, type PublicFilter } from '../../lib/publicFilter';
 import { EDITION_LABELS, RARITY_OPTIONS, setLabel } from '../collection/constants';
+import { byReleaseDesc, PTCG_PRODUCTS } from '../../data/ptcg-products';
+
+// Newest set first; names outside the catalog (其他, promos) trail, by count.
+const SET_ORDER = [...PTCG_PRODUCTS].sort(byReleaseDesc).map(p => p.name);
 import type { CardEdition } from '../../types';
 
 const MODES: { id: FilterMode; label: string }[] = [
@@ -40,7 +44,7 @@ export function PublicFilters({ cards, filter, onChange }: {
   onChange: (f: PublicFilter) => void;
 }) {
   const facets = useMemo(() => {
-    if (filter.mode === 'set') return facetValues(cards, 'set');
+    if (filter.mode === 'set') return facetValues(cards, 'set', SET_ORDER);
     if (filter.mode === 'rarity') return facetValues(cards, 'rarity', RARITY_OPTIONS);
     if (filter.mode === 'edition') return facetValues(cards, 'edition', EDITION_ORDER);
     return [];

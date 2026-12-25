@@ -54,6 +54,7 @@ async function load(sb: SupabaseClient, username: string): Promise<Loaded> {
     .select(selectColumns(settings))
     .eq('owner', p.owner)
     .eq('is_public', true)
+    .eq('item_type', 'single')
     .is('deleted_at', null)
     .order('created_at', { ascending: false });
   if (itemsError) throw new Error(itemsError.message);
@@ -74,8 +75,7 @@ const esc = (s: string) =>
 function describe(p: PublicProfile): string {
   if (p.bio) return p.bio;
   const graded = p.stats.gradedCards ? `，其中 ${p.stats.gradedCards} 張鑑定卡` : '';
-  const boxes = p.stats.totalBoxes ? `，另有 ${p.stats.totalBoxes} 盒整盒` : '';
-  return `${p.stats.totalCards} 張寶可夢卡收藏${graded}${boxes}。`;
+  return `${p.stats.totalCards} 張寶可夢卡收藏${graded}。`;
 }
 
 // The <head> tags for /u/<username>: link-preview tags when the page is public,
@@ -187,7 +187,6 @@ export async function renderOgPng(loaded: NonNullable<Loaded>): Promise<Buffer> 
   const statLine = [
     `${p.stats.totalCards} 張卡`,
     p.stats.gradedCards ? `${p.stats.gradedCards} 張鑑定` : '',
-    p.stats.totalBoxes ? `${p.stats.totalBoxes} 盒` : '',
   ].filter(Boolean).join(' · ');
   const font = await loadFont(`${name}@${p.username}${statLine}J Vault寶可夢卡收藏`);
 

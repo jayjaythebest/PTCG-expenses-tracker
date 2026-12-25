@@ -14,6 +14,10 @@
 // the P&L baseline), notes (free text — sellers, prices, people), grading_cert
 // (ties back to a submission record), owner, deleted_at, and anything from the
 // expenses or acquisitions tables. Adding a field here is a privacy decision.
+//
+// Sealed boxes are not part of the showcase at all — singles only.
+
+import { PTCG_PRODUCTS } from '../../src/data/ptcg-products.js';
 
 export interface PublicSettings {
   // The collection's total AND every card's market price. They go together:
@@ -83,7 +87,6 @@ export interface PublicCard {
   series: string;
   cardNumber: string | null;
   rarity: string | null;
-  itemType: 'single' | 'box';
   edition: PublicEdition;
   grading: { company: string; grade: string } | null;
   quantity: number;
@@ -101,7 +104,6 @@ export interface PublicProfile {
   avatarUrl: string | null;
   stats: {
     totalCards: number;  // single cards, counting copies
-    totalBoxes: number;  // sealed boxes, counting copies
     gradedCards: number;
     totalValueTwd?: number;
   };
@@ -122,16 +124,25 @@ function twd(amount: number, currency: string | null | undefined, rate: number):
   return Math.round(currency === 'TWD' ? amount : amount * rate);
 }
 
+// Rows of a Taiwanese printing often store the set's Chinese name
+// (超級進化夢想ex) where Japanese ones store the catalog name (MEGAドリームex).
+// It is the same set — one code, one card list — so both are folded onto the
+// catalog name, and its series is filled in when the row left it blank.
+const BY_NAME = new Map(PTCG_PRODUCTS.map(p => [p.name, p]));
+const BY_NAME_ZH = new Map(PTCG_PRODUCTS.filter(p => p.nameZh).map(p => [p.nameZh!, p]));
+export function canonicalSet(name: string, series: string): { setName: string; series: string } {
+  const p = BY_NAME.get(name) ?? BY_NAME_ZH.get(name);
+  return p ? { setName: p.name, series: series || p.series } : { setName: name, series };
+}
+
 export function toPublicCard(r: CardRow, s: PublicSettings, rate: number): PublicCard {
   const graded = r.is_graded === true && !!r.grade;
   const card: PublicCard = {
     id: r.id,
     name: r.name,
-    setName: r.set_name ?? '',
-    series: r.series ?? '',
+    ...canonicalSet(r.set_name ?? '', r.series ?? ''),
     cardNumber: r.card_number || null,
     rarity: r.rarity || null,
-    itemType: r.item_type === 'single' ? 'single' : 'box',
     edition: editionOf(r.edition),
     grading: graded ? { company: GRADERS[r.grading_company ?? ''] ?? '', grade: String(r.grade) } : null,
     quantity: Math.max(1, r.quantity ?? 1),
@@ -154,12 +165,11 @@ export function toPublicProfile(
 ): PublicProfile {
   const s = settingsOf(p);
   const cards = rows
-    .filter(r => r.is_public !== false)
+    .filter(r => r.is_public !== false && r.item_type === 'single')
     .map(r => toPublicCard(r, s, rate));
 
   const stats: PublicProfile['stats'] = {
-    totalCards: cards.reduce((n, c) => n + (c.itemType === 'single' ? c.quantity : 0), 0),
-    totalBoxes: cards.reduce((n, c) => n + (c.itemType === 'box' ? c.quantity : 0), 0),
+    totalCards: cards.reduce((n, c) => n + c.quantity, 0),
     gradedCards: cards.reduce((n, c) => n + (c.grading ? c.quantity : 0), 0),
   };
   // Market prices only. The in-app total falls back to current_value for
@@ -181,12 +191,8 @@ export function toPublicProfile(
 export function collageImages(p: ProfileRow, cards: PublicCard[], limit = 9): string[] {
   const byId = new Map(cards.map(c => [c.id, c]));
   const featured = (p.featured_ids ?? []).map(id => byId.get(id)).filter((c): c is PublicCard => !!c);
-  // Singles before boxes: a box photo is a wide product shot that reads as a
-  // gap in a grid of card-shaped tiles.
   const rest = cards.filter(c => !featured.includes(c));
-  const singles = rest.filter(c => c.itemType === 'single');
-  const boxes = rest.filter(c => c.itemType !== 'single');
-  return [...featured, ...singles, ...boxes]
+  return [...featured, ...rest]
     .map(c => c.imageUrl)
     .filter((u): u is string => !!u)
     .slice(0, limit);

@@ -159,7 +159,6 @@ function ProfileHeader({ p }: { p: PublicProfile }) {
       <div className="mt-5 grid grid-cols-3 sm:grid-cols-4 gap-2 sm:gap-3">
         <Stat label="收藏卡片" value={`${p.stats.totalCards.toLocaleString('zh-TW')} 張`} />
         <Stat label="鑑定卡" value={`${p.stats.gradedCards.toLocaleString('zh-TW')} 張`} />
-        {p.stats.totalBoxes > 0 && <Stat label="整盒" value={`${p.stats.totalBoxes.toLocaleString('zh-TW')} 盒`} />}
         {p.stats.totalValueTwd != null && (
           <Stat label="市價總值" value={`NT$${p.stats.totalValueTwd.toLocaleString('zh-TW')}`} />
         )}

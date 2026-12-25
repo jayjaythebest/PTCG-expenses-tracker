@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
 import type { PublicCard } from '../../../api/_lib/publicProfile';
-import { EDITION_LABELS, ITEM_TYPE_LABELS, setLabel, seriesLabel } from '../collection/constants';
+import { EDITION_LABELS, setLabel, seriesLabel } from '../collection/constants';
 import { CardArt, GradeBadge, gradeLabel } from './PublicCardTile';
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
@@ -24,7 +24,6 @@ export function CardDetails({ card, className }: { card: PublicCard; className?:
       <Row label="彈別" value={setLabel(card.setName)} />
       <Row label="編號" value={card.cardNumber} />
       <Row label="語言" value={EDITION_LABELS[card.edition]} />
-      <Row label="類型" value={ITEM_TYPE_LABELS[card.itemType]} />
       <Row label="稀有度" value={card.rarity} />
       <Row label="鑑定等級" value={card.grading ? gradeLabel(card.grading) : '未鑑定'} />
       <Row label="數量" value={card.quantity > 1 ? `${card.quantity} 張` : null} />

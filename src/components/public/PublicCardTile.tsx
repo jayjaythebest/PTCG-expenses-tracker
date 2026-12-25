@@ -86,11 +86,6 @@ export function PublicCardTile({ card }: { card: PublicCard }) {
           ×{card.quantity}
         </span>
       )}
-      {card.itemType === 'box' && (
-        <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-black/70 text-[10px] font-black text-slate-200">
-          整盒
-        </span>
-      )}
     </div>
   );
 }

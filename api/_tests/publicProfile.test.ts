@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canonicalSet,
   collageImages,
   isValidUsername,
   selectColumns,
@@ -56,7 +57,7 @@ const leakyRow = (over: Record<string, unknown> = {}): CardRow =>
 const PRIVATE = ['purchase_price', 'current_value', 'notes', 'grading_cert', 'owner', 'deleted_at', 'Bob', '12345678', '4321'];
 
 const CARD_KEYS = [
-  'id', 'name', 'setName', 'series', 'cardNumber', 'rarity', 'itemType', 'edition',
+  'id', 'name', 'setName', 'series', 'cardNumber', 'rarity', 'edition',
   'grading', 'quantity', 'acquiredDate', 'imageUrl',
 ].sort();
 
@@ -79,7 +80,7 @@ describe('toPublicProfile', () => {
   it('with every setting off, emits exactly the whitelist', () => {
     const out = toPublicProfile(profile(), [leakyRow()], RATE, null);
     expect(Object.keys(out.cards[0]).sort()).toEqual(CARD_KEYS);
-    expect(Object.keys(out.stats).sort()).toEqual(['gradedCards', 'totalBoxes', 'totalCards']);
+    expect(Object.keys(out.stats).sort()).toEqual(['gradedCards', 'totalCards']);
     expect(Object.keys(out).sort()).toEqual(['avatarUrl', 'bio', 'cards', 'displayName', 'stats', 'username']);
   });
 
@@ -108,7 +109,6 @@ describe('toPublicProfile', () => {
     );
     expect(out.cards.map(c => c.id)).toEqual(['a']);
     expect(out.stats.totalCards).toBe(2);
-    expect(out.stats.totalBoxes).toBe(0);
     expect(out.stats.gradedCards).toBe(2);
     expect(out.stats.totalValueTwd).toBe(4000);
   });
@@ -122,6 +122,20 @@ describe('toPublicProfile', () => {
     );
     expect(out.stats.totalValueTwd).toBe(0);
     expect(out.cards[0].marketTwd).toBeUndefined();
+  });
+});
+
+describe('singles only, one name per set', () => {
+  it('leaves sealed boxes out of the grid and the stats', () => {
+    const out = toPublicProfile(profile(), [leakyRow(), leakyRow({ id: 'box', item_type: 'box', quantity: 3 })], RATE, null);
+    expect(out.cards.map(c => c.id)).toEqual(['a']);
+    expect(out.stats.totalCards).toBe(2);
+  });
+
+  it('folds a Chinese set name onto the catalog name and fills its series', () => {
+    expect(canonicalSet('超級進化夢想ex', '')).toEqual({ setName: 'MEGAドリームex', series: 'ポケモンカードゲーム MEGA' });
+    expect(canonicalSet('MEGAドリームex', 'ポケモンカードゲーム MEGA').setName).toBe('MEGAドリームex');
+    expect(canonicalSet('其他', '')).toEqual({ setName: '其他', series: '' });
   });
 });
 

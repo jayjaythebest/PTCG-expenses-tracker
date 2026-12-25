@@ -9,7 +9,6 @@ const card = (over: Partial<PublicCard>): PublicCard => ({
   series: '',
   cardNumber: null,
   rarity: 'SAR',
-  itemType: 'single',
   edition: 'ja',
   grading: null,
   quantity: 1,
