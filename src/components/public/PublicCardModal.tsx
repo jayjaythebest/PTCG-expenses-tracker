@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import type { PublicCard } from '../../../api/_lib/publicProfile';
 import { cn } from '../../lib/utils';
 import { EDITION_LABELS, setLabel, seriesLabel } from '../collection/constants';
+import { CardStage } from './CardStage';
 import { CardFrame, gradeLabel } from './PublicCardTile';
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
@@ -68,11 +69,13 @@ export function PublicCardModal({ card, onClose }: { card: PublicCard; onClose: 
           </button>
         </div>
 
-        <div className="grid sm:grid-cols-2 gap-8 p-6 sm:p-8">
-          <div className="mx-auto w-full max-w-[240px] sm:max-w-[280px] pb-3">
-            <CardFrame card={card} eager size="lg" />
-          </div>
-          <CardDetails card={card} />
+        <div className="grid sm:grid-cols-2 gap-6 sm:gap-8 p-4 sm:p-6 items-start">
+          <CardStage card={card}>
+            <div className="mx-auto w-full max-w-[230px] sm:max-w-[260px]">
+              <CardFrame card={card} eager size="lg" />
+            </div>
+          </CardStage>
+          <CardDetails card={card} className="sm:pt-2 px-1" />
         </div>
       </div>
     </div>

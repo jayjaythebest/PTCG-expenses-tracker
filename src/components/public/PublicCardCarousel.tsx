@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { PublicCard } from '../../../api/_lib/publicProfile';
 import { cn } from '../../lib/utils';
 import { CardDetails } from './PublicCardModal';
+import { CardStage } from './CardStage';
 import { CardFrame } from './PublicCardTile';
 
 // 單張瀏覽: one card per screen, swiped sideways. Native scroll-snap does the
@@ -72,9 +73,11 @@ export function PublicCardCarousel({ cards }: { cards: PublicCard[] }) {
                 {/* Height-capped so the card and the start of its details share
                     the first screen on a phone. Only the neighbours load
                     eagerly; the rest wait until they are scrolled near. */}
-                <div className="mx-auto pb-4 w-[min(100%,calc(58dvh*63/88))] sm:w-full">
-                  <CardFrame card={c} eager={Math.abs(i - index) <= 1} size="lg" />
-                </div>
+                <CardStage card={c} active={Math.abs(i - index) <= 1}>
+                  <div className="mx-auto w-[min(100%,calc(50dvh*63/88))] sm:w-full sm:max-w-[280px]">
+                    <CardFrame card={c} eager={Math.abs(i - index) <= 1} size="lg" />
+                  </div>
+                </CardStage>
                 <CardDetails card={c} className="rounded-2xl border border-neutral-200 bg-white px-5 py-2" />
               </div>
             </article>
