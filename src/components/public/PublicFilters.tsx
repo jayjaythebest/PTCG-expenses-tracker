@@ -57,7 +57,7 @@ export function PublicFilters({ cards, filter, onChange }: {
     <div>
       {/* Gallery-style tab row: a hairline above and below, the chosen one
           underlined. Scrolls sideways on a narrow phone. */}
-      <div className="-mx-5 sm:mx-0 px-5 sm:px-0 border-y border-neutral-200 flex items-center gap-6 overflow-x-auto [scrollbar-width:none]">
+      <div className="-mx-5 sm:mx-0 px-5 sm:px-0 border-y border-neutral-900/10 flex items-center gap-6 overflow-x-auto [scrollbar-width:none]">
         {MODES.map(m => {
           const active = filter.mode === m.id;
           return (
@@ -85,7 +85,7 @@ export function PublicFilters({ cards, filter, onChange }: {
           onChange={e => onChange({ ...filter, q: e.target.value })}
           placeholder="搜尋卡名"
           aria-label="搜尋卡名"
-          className="w-full h-11 pl-10 pr-10 rounded-full bg-neutral-100 border border-transparent text-base sm:text-sm text-neutral-900 placeholder:text-neutral-500 focus:bg-white focus:border-neutral-300 focus:outline-none transition-colors"
+          className="w-full h-11 pl-10 pr-10 rounded-full bg-white border border-neutral-900/10 text-base sm:text-sm text-neutral-900 placeholder:text-neutral-500 focus:border-neutral-400 focus:outline-none transition-colors"
         />
         {filter.q && (
           <button

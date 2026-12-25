@@ -29,6 +29,7 @@ type View = 'grid' | 'swipe';
 
 const GRID = 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-5 sm:gap-x-8 gap-y-9 sm:gap-y-12';
 const FONT = { fontFamily: "Inter, 'Noto Sans TC', ui-sans-serif, system-ui, sans-serif" };
+const PAGE_BG = '#FAF9F6';
 const FONTS_HREF = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap';
 
 // The rest of the app is dark and ships no web fonts, so this page brings its
@@ -43,15 +44,39 @@ function usePageChrome() {
       document.head.appendChild(link);
     }
     const prev = document.body.style.background;
-    document.body.style.background = '#ffffff';
+    document.body.style.background = PAGE_BG;
     return () => { document.body.style.background = prev; };
   }, []);
 }
 
 function Shell({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-white text-neutral-900 pb-20" style={FONT}>
-      <header className="border-b border-neutral-200">
+    <div className="relative isolate min-h-screen text-neutral-900 pb-20 overflow-x-clip" style={{ ...FONT, backgroundColor: PAGE_BG }}>
+      {/* Backdrop: a faint dot grid over warm off-white, and a soft wash of
+          the holo frame's colours behind the hero that fades out before the
+          cards start. Decoration only, behind everything. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -z-10"
+        style={{
+          backgroundImage: 'radial-gradient(rgba(23,23,23,0.07) 1px, transparent 1.2px)',
+          backgroundSize: '22px 22px',
+        }}
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-[560px] -z-10"
+        style={{
+          background:
+            'radial-gradient(40% 55% at 22% 18%, rgba(249,168,212,0.45), transparent 70%),' +
+            'radial-gradient(38% 50% at 78% 12%, rgba(125,211,252,0.45), transparent 70%),' +
+            'radial-gradient(45% 45% at 55% 42%, rgba(253,230,138,0.40), transparent 70%),' +
+            'radial-gradient(35% 45% at 88% 48%, rgba(196,181,253,0.35), transparent 70%)',
+          maskImage: 'linear-gradient(to bottom, black 55%, transparent)',
+          WebkitMaskImage: 'linear-gradient(to bottom, black 55%, transparent)',
+        }}
+      />
+      <header className="border-b border-neutral-900/10 bg-white/50 backdrop-blur">
         <div className="max-w-5xl mx-auto px-5 h-14 flex items-center justify-between gap-3">
           <span className="text-[13px] font-semibold tracking-[0.24em] text-neutral-900">J VAULT</span>
           {right}
@@ -141,9 +166,9 @@ function ProfileHeader({ p, setCount }: { p: PublicProfile; setCount: number }) 
   return (
     <section className="pt-12 sm:pt-16 pb-10 sm:pb-12 text-center">
       {p.avatarUrl ? (
-        <img src={p.avatarUrl} alt="" className="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-full object-cover" />
+        <img src={p.avatarUrl} alt="" className="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-full object-cover ring-4 ring-white shadow-[0_4px_16px_-6px_rgba(0,0,0,0.2)]" />
       ) : (
-        <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-full bg-[#F4F1EA] flex items-center justify-center text-2xl font-bold text-neutral-900">
+        <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-full bg-white shadow-[0_4px_16px_-6px_rgba(0,0,0,0.2)] flex items-center justify-center text-2xl font-bold text-neutral-900">
           {p.displayName.slice(0, 1).toUpperCase()}
         </div>
       )}
@@ -154,7 +179,7 @@ function ProfileHeader({ p, setCount }: { p: PublicProfile; setCount: number }) 
       <div className="mt-8 flex justify-center items-stretch gap-6 sm:gap-10">
         {stats.map((s, i) => (
           <div key={s.label} className="flex items-stretch gap-6 sm:gap-10">
-            {i > 0 && <div className="w-px bg-neutral-200" aria-hidden />}
+            {i > 0 && <div className="w-px bg-neutral-900/10" aria-hidden />}
             <Stat value={s.value} label={s.label} />
           </div>
         ))}
@@ -178,7 +203,7 @@ function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => voi
     </button>
   );
   return (
-    <div className="inline-flex p-1 rounded-full bg-neutral-100">
+    <div className="inline-flex p-1 rounded-full bg-neutral-900/5">
       {opt('grid', '陳列')}
       {opt('swipe', '單張')}
     </div>
