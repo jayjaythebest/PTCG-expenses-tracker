@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Link2, Lock, Sparkles, Zap } from 'lucide-react';
+import { Check, GalleryHorizontal, LayoutGrid, Link2, Lock, Sparkles, Zap } from 'lucide-react';
 import type { PublicCard, PublicProfile } from '../../../api/_lib/publicProfile';
 import { fetchWithTimeout } from '../../lib/fetchTimeout';
 import { applyFilter, EMPTY_FILTER, type PublicFilter } from '../../lib/publicFilter';
 import { HoloCard } from './HoloCard';
+import { PublicCardCarousel } from './PublicCardCarousel';
 import { PublicCardTile } from './PublicCardTile';
 import { PublicCardModal } from './PublicCardModal';
 import { PublicFilters } from './PublicFilters';
@@ -18,6 +19,31 @@ type State =
   | { kind: 'notfound' }
   | { kind: 'error' }
   | { kind: 'ok'; profile: PublicProfile };
+
+type View = 'grid' | 'swipe';
+
+function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => void }) {
+  const opt = (v: View, label: string, Icon: typeof LayoutGrid) => (
+    <button
+      type="button"
+      onClick={() => onChange(v)}
+      aria-pressed={view === v}
+      className={
+        'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-black transition-colors ' +
+        (view === v ? 'bg-poke-blue text-white' : 'text-slate-400 hover:text-slate-200')
+      }
+    >
+      <Icon className="w-4 h-4" />
+      {label}
+    </button>
+  );
+  return (
+    <div className="inline-flex p-0.5 rounded-lg bg-white/5 border border-white/10">
+      {opt('grid', '陳列', LayoutGrid)}
+      {opt('swipe', '單張', GalleryHorizontal)}
+    </div>
+  );
+}
 
 const GRID = 'grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4';
 
@@ -146,6 +172,7 @@ export function PublicProfilePage({ username }: { username: string }) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [filter, setFilter] = useState<PublicFilter>(EMPTY_FILTER);
   const [open, setOpen] = useState<PublicCard | null>(null);
+  const [view, setView] = useState<View>('grid');
 
   useEffect(() => {
     let alive = true;
@@ -204,14 +231,19 @@ export function PublicProfilePage({ username }: { username: string }) {
       ) : (
         <>
           <PublicFilters cards={cards} filter={filter} onChange={setFilter} />
-          <p className="text-xs font-bold text-slate-500">
-            {shown.length === cards.length ? `共 ${cards.length} 項` : `顯示 ${shown.length} / ${cards.length} 項`}
-          </p>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs font-bold text-slate-500">
+              {shown.length === cards.length ? `共 ${cards.length} 項` : `顯示 ${shown.length} / ${cards.length} 項`}
+            </p>
+            <ViewToggle view={view} onChange={setView} />
+          </div>
           {shown.length === 0 ? (
             <div className="poke-card p-8 text-center">
               <p className="text-sm text-slate-400">沒有符合條件的卡片</p>
               <button onClick={() => setFilter(EMPTY_FILTER)} className="mt-3 poke-button-secondary text-sm">清除篩選</button>
             </div>
+          ) : view === 'swipe' ? (
+            <PublicCardCarousel cards={shown} />
           ) : (
             <div className={GRID}>
               {shown.map(c => (

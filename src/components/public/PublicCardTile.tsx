@@ -26,8 +26,26 @@ export function GradeBadge({ grading, className }: { grading: NonNullable<Public
 // The card's stored artwork, or a name plate when there is none / it fails to
 // load. The public page only ever shows stored art: the in-app fallback chain
 // (GalleryImage) calls sign-in-only endpoints, which would 401 for a visitor.
+// snkrdunk's background-removed shots park the card in the middle of a
+// transparent canvas, in one of two fixed layouts (card 610px tall on 1000×730,
+// 800px on 1000×1000), so next to edge-to-edge art they render at about half
+// size. Cover + a fixed zoom per layout makes the card fill the frame; the
+// zoom runs a hair over so the card's own width (428–441px / 564–574px) still
+// reaches both edges. The canvas is cross-origin, so trimming it client-side
+// isn't an option.
+const PADDED = 'cdn.snkrdunk.com/upload_bg_removed/';
+function paddedZoom(img: HTMLImageElement): number | null {
+  if (!img.currentSrc.includes(PADDED) || !img.naturalHeight) return null;
+  const ratio = img.naturalWidth / img.naturalHeight;
+  if (Math.abs(ratio - 1000 / 730) < 0.03) return 1.22;
+  if (Math.abs(ratio - 1) < 0.03) return 1.27;
+  return null;
+}
+
 export function CardArt({ card, className, eager = false }: { card: PublicCard; className?: string; eager?: boolean }) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [zoom, setZoom] = useState<number | null>(null);
   if (card.imageUrl && !failed) {
     return (
       <img
@@ -35,8 +53,18 @@ export function CardArt({ card, className, eager = false }: { card: PublicCard; 
         alt={card.name}
         loading={eager ? 'eager' : 'lazy'}
         decoding="async"
+        onLoad={e => {
+          setZoom(paddedZoom(e.currentTarget));
+          setLoaded(true);
+        }}
         onError={() => setFailed(true)}
-        className={cn('w-full h-full object-contain', className)}
+        style={zoom ? { transform: `scale(${zoom})` } : undefined}
+        className={cn(
+          'w-full h-full transition-opacity duration-300',
+          zoom ? 'object-cover' : 'object-contain',
+          loaded ? 'opacity-100' : 'opacity-0',
+          className,
+        )}
       />
     );
   }

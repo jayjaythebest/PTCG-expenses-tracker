@@ -16,6 +16,25 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 
 const twd = (n: number) => `NT$${n.toLocaleString('zh-TW')}`;
 
+export function CardDetails({ card, className }: { card: PublicCard; className?: string }) {
+  return (
+    <dl className={className}>
+      <Row label="卡名" value={card.name} />
+      <Row label="系列" value={card.series ? seriesLabel(card.series) : null} />
+      <Row label="彈別" value={setLabel(card.setName)} />
+      <Row label="編號" value={card.cardNumber} />
+      <Row label="語言" value={EDITION_LABELS[card.edition]} />
+      <Row label="類型" value={ITEM_TYPE_LABELS[card.itemType]} />
+      <Row label="稀有度" value={card.rarity} />
+      <Row label="鑑定等級" value={card.grading ? gradeLabel(card.grading) : '未鑑定'} />
+      <Row label="數量" value={card.quantity > 1 ? `${card.quantity} 張` : null} />
+      <Row label="入手日期" value={card.acquiredDate?.replace(/-/g, '/')} />
+      {card.marketTwd != null && <Row label="市價（單張）" value={twd(card.marketTwd)} />}
+      {card.costTwd != null && <Row label="買入價（單張）" value={twd(card.costTwd)} />}
+    </dl>
+  );
+}
+
 export function PublicCardModal({ card, onClose }: { card: PublicCard; onClose: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -28,16 +47,20 @@ export function PublicCardModal({ card, onClose }: { card: PublicCard; onClose: 
     };
   }, [onClose]);
 
+  // dvh, not vh: on iOS Safari 100vh includes the area under the address and
+  // tool bars, so a vh-capped sheet hangs off both ends of the screen. Not
+  // .poke-card either — it is unlayered CSS with overflow-hidden, which beats
+  // the overflow-y-auto utility and leaves the sheet unscrollable.
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={card.name}
     >
       <div
-        className="poke-card w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto rounded-b-none sm:rounded-2xl"
+        className="w-full sm:max-w-3xl max-h-[90dvh] overflow-y-auto overscroll-contain bg-surface border border-white/10 shadow-lg shadow-black/40 rounded-t-2xl sm:rounded-2xl pb-[env(safe-area-inset-bottom)]"
         onClick={e => e.stopPropagation()}
       >
         <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-4 py-3 bg-surface/95 backdrop-blur border-b border-white/10">
@@ -48,25 +71,11 @@ export function PublicCardModal({ card, onClose }: { card: PublicCard; onClose: 
         </div>
 
         <div className="grid sm:grid-cols-2 gap-5 p-4 sm:p-6">
-          <div className="relative mx-auto w-full max-w-[300px] aspect-[63/88] rounded-xl overflow-hidden bg-ink border border-white/10">
+          <div className="relative mx-auto w-full max-w-[260px] sm:max-w-[300px] aspect-[63/88] rounded-xl overflow-hidden bg-ink border border-white/10">
             <CardArt card={card} eager />
             {card.grading && <GradeBadge grading={card.grading} className="absolute top-2 right-2 text-xs" />}
           </div>
-
-          <dl>
-            <Row label="卡名" value={card.name} />
-            <Row label="系列" value={card.series ? seriesLabel(card.series) : null} />
-            <Row label="彈別" value={setLabel(card.setName)} />
-            <Row label="編號" value={card.cardNumber} />
-            <Row label="語言" value={EDITION_LABELS[card.edition]} />
-            <Row label="類型" value={ITEM_TYPE_LABELS[card.itemType]} />
-            <Row label="稀有度" value={card.rarity} />
-            <Row label="鑑定等級" value={card.grading ? gradeLabel(card.grading) : '未鑑定'} />
-            <Row label="數量" value={card.quantity > 1 ? `${card.quantity} 張` : null} />
-            <Row label="入手日期" value={card.acquiredDate?.replace(/-/g, '/')} />
-            {card.marketTwd != null && <Row label="市價（單張）" value={twd(card.marketTwd)} />}
-            {card.costTwd != null && <Row label="買入價（單張）" value={twd(card.costTwd)} />}
-          </dl>
+          <CardDetails card={card} />
         </div>
       </div>
     </div>
