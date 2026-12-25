@@ -33,7 +33,7 @@ import { MergePromptModal } from './collection/MergePromptModal';
 import { BatchScanModal, type BatchAddRow } from './collection/BatchScanModal';
 import { DuplicateMergeModal } from './collection/DuplicateMergeModal';
 import { CardDetailModal } from './collection/CardDetailModal';
-import { Plus, Trash2, Pencil, TrendingUp, TrendingDown, Search, ArrowUp, ArrowDown, RotateCcw, ChevronDown, Layers, ScanLine } from 'lucide-react';
+import { Plus, Trash2, Pencil, TrendingUp, TrendingDown, Search, ArrowUp, ArrowDown, RotateCcw, ChevronDown, Layers, ScanLine, EyeOff } from 'lucide-react';
 
 type FilterType = 'all' | CollectionItemType;
 type SortKey = 'value' | 'pnl' | 'name' | 'date';
@@ -1042,6 +1042,11 @@ export function Collection() {
                     {item.isGraded && (
                       <span className="text-[10px] font-black text-amber-700 bg-gradient-to-r from-amber-100 to-yellow-100 border border-amber-300 px-1.5 py-0.5 rounded-full shadow-sm">
                         {item.gradingCompany ? GRADING_LABELS[item.gradingCompany] : '鑑定'}{item.grade ? ` ${item.grade}` : ''}
+                      </span>
+                    )}
+                    {!IS_DEMO && item.isPublic === false && (
+                      <span title="不顯示在公開展示頁" className="inline-flex items-center text-slate-200 bg-slate-800/80 px-1.5 py-0.5 rounded-full">
+                        <EyeOff className="w-3 h-3" />
                       </span>
                     )}
                   </div>

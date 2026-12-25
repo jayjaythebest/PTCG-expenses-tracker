@@ -3,10 +3,10 @@ import { createClient } from '@supabase/supabase-js';
 import { resolveCardPrice, buildWantGrade, hucaRateLimited } from './_lib/pricing.js';
 import { planRefresh, staleRows, usesHuca } from './_lib/refreshPlan.js';
 import { supabaseUrl, serviceRoleKey } from './_lib/env.js';
+import { jpyToTwd } from './_lib/fx.js';
 import { PTCG_PRODUCTS } from '../src/data/ptcg-products.js';
 import { boxSnkrdunkId, zhBoxOf } from '../src/data/ptcg-boxes.js';
 import { PRIMARY_OWNER, ownerOf } from '../src/data/collectionOwners.js';
-import { fetchWithTimeout } from '../src/lib/fetchTimeout.js';
 import { historySource } from '../src/lib/slabEstimate.js';
 
 // Runs once a day. Three jobs, in order:
@@ -51,10 +51,6 @@ interface ItemRow {
   owner: string | null;
 }
 
-const HUCA_FX = 'https://huca.tw/api/fx_rates.php';
-const UA = 'Mozilla/5.0 (compatible; PTCGTracker/1.0)';
-const FALLBACK_JPY_TO_TWD = 0.2;
-
 // Japanese set name -> Huca set code (mirrors the client's SET_CODE_BY_NAME).
 const SET_CODE_BY_NAME: Record<string, string> = Object.fromEntries(
   PTCG_PRODUCTS.map(p => [p.name, p.code]),
@@ -69,22 +65,6 @@ function boxRefOf(row: ItemRow): { snkrdunkId: number } | { kpPackId: string; kp
   if (snkrdunkId != null) return { snkrdunkId };
   const zh = zhBoxOf(code, edition, setName);
   return zh ? { kpPackId: zh.kpPackId, kpPackCardId: zh.kpPackCardId } : undefined;
-}
-
-// JPY -> TWD rate (mirrors /api/fx). Falls back to a rough static rate.
-async function jpyToTwd(): Promise<number> {
-  try {
-    const r = await fetchWithTimeout(HUCA_FX, { headers: { 'User-Agent': UA } });
-    if (r.ok) {
-      const rates = (await r.json()) as Record<string, number>;
-      if (Number.isFinite(rates.JPY) && Number.isFinite(rates.TWD) && rates.JPY > 0) {
-        return rates.TWD / rates.JPY;
-      }
-    }
-  } catch {
-    // keep fallback
-  }
-  return FALLBACK_JPY_TO_TWD;
 }
 
 // A single card's value in TWD, per copy: market price wins (in its own

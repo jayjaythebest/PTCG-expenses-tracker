@@ -31,6 +31,7 @@ export const EMPTY_FORM = {
   gradingCompany: '' as GradingCompany | '',
   grade: '',
   gradingCert: '',
+  isPublic: true,
 };
 
 export type FormState = typeof EMPTY_FORM;
@@ -81,6 +82,7 @@ export function formToItem(f: FormState): Omit<CollectionItem, 'id' | 'createdAt
     gradingCompany: f.isGraded ? ((f.gradingCompany as GradingCompany) || undefined) : undefined,
     grade:         f.isGraded ? (f.grade || undefined) : undefined,
     gradingCert:   f.isGraded ? (f.gradingCert || undefined) : undefined,
+    isPublic:      f.isPublic,
   };
 }
 
@@ -104,5 +106,6 @@ export function itemToForm(item: CollectionItem): FormState {
     gradingCompany: item.gradingCompany ?? '',
     grade:         item.grade ?? '',
     gradingCert:   item.gradingCert ?? '',
+    isPublic:      item.isPublic ?? true,
   };
 }

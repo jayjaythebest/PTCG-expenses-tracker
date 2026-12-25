@@ -4,6 +4,12 @@
       "maxDuration": 60
     }
   },
+  "rewrites": [
+    {
+      "source": "/u/:username",
+      "destination": "/api/u?username=:username&format=html"
+    }
+  ],
   "crons": [
     {
       "path": "/api/weekly-summary",

@@ -309,7 +309,7 @@ async function fetchBulbaLogo(code: string): Promise<string | null> {
 // ---- Official Traditional-Chinese artwork (via our /api proxy) ----
 // The official TW site (asia.pokemon-card.com) has precise zh-tw card & pack
 // art but serves no CORS header, so we resolve the URL through a same-origin
-// serverless proxy (api/tw-card-image). The images hotlink freely afterwards.
+// serverless proxy (api/card-image). The images hotlink freely afterwards.
 // `kind` matters to the caller: the endpoint answers with a genuine pack photo
 // ('product') when it has one, but falls back to the set's FIRST CARD
 // ('representative') when it doesn't — those are not interchangeable.
@@ -322,7 +322,7 @@ async function fetchTwOfficialImage(code: string, number?: number): Promise<TwOf
   try {
     const qs = new URLSearchParams({ set: code });
     if (number && Number.isFinite(number)) qs.set('number', String(number));
-    const res = await apiFetch(`/api/tw-card-image?${qs.toString()}`);
+    const res = await apiFetch(`/api/card-image?lang=zh-tw&${qs.toString()}`);
     if (!res.ok) return null;
     const data = await res.json();
     const imageUrl = typeof data?.imageUrl === 'string' ? data.imageUrl : '';
@@ -415,7 +415,7 @@ export async function lookupJpCardImage(setCode: string, cardNumber: number | st
   if (cached !== undefined) return cached;
   let url: string | null = null;
   try {
-    const res = await apiFetch(`/api/jp-card-image?set=${encodeURIComponent(code)}&number=${n}`);
+    const res = await apiFetch(`/api/card-image?lang=ja&set=${encodeURIComponent(code)}&number=${n}`);
     if (res.ok) {
       const data = await res.json();
       url = typeof data?.imageUrl === 'string' && data.imageUrl ? data.imageUrl : null;
@@ -440,7 +440,7 @@ export async function lookupBoxImage(setCode: string, language: ScanLanguage = '
     let url = boxImageCache.get(String(id));
     if (url === undefined) {
       try {
-        const res = await apiFetch(`/api/jp-card-image?apparel=${id}`);
+        const res = await apiFetch(`/api/card-image?lang=ja&apparel=${id}`);
         const data = res.ok ? await res.json() : null;
         url = typeof data?.imageUrl === 'string' && data.imageUrl ? data.imageUrl : null;
       } catch {

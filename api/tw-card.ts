@@ -4,7 +4,7 @@ import { fetchWithTimeout } from '../src/lib/fetchTimeout.js';
 
 // Resolves full Traditional-Chinese CARD DATA (name + collector number + precise
 // artwork) from the official Pokémon TCG Asia site (asia.pokemon-card.com/tw).
-// This is the companion to /api/tw-card-image (which returns only an image): it
+// This is the companion to /api/card-image?lang=zh-tw (which returns only an image): it
 // also reads the card's Chinese name off the detail page, so brand-new zh-tw
 // sets that TCGdex hasn't catalogued yet (e.g. the MEGA "M#" series, SV11…) can
 // still auto-fill on scan. The official site is effectively the complete,

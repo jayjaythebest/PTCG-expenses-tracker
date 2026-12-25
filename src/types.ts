@@ -55,6 +55,9 @@ export interface CollectionItem {
   // before the column existed, which belong to PRIMARY_OWNER — read it through
   // ownerOf() rather than directly, so those rows aren't dropped.
   owner?: string;
+  // Shown on the public profile page (/u/<username>). Absent = public: the
+  // column defaults to true, and the page as a whole is off until enabled.
+  isPublic?: boolean;
   createdAt: string;
 }
 

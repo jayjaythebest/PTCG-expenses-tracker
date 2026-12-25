@@ -6,11 +6,13 @@ import { Dashboard } from './components/Dashboard';
 import { Collection } from './components/Collection';
 import { Home } from './components/Home';
 import { Login } from './components/Login';
-import { Zap, Home as HomeIcon, ClipboardList, BarChart2, Star, LogOut, Eye } from 'lucide-react';
+import { Settings } from './components/Settings';
+import { Zap, Home as HomeIcon, ClipboardList, BarChart2, Star, LogOut, Eye, Settings as SettingsIcon } from 'lucide-react';
 import { cn } from './lib/utils';
 import { IS_DEMO } from './lib/demo';
+import { PublicProfilePage } from './components/public/PublicProfilePage';
 
-type Tab = 'home' | 'record' | 'analysis' | 'collection';
+type Tab = 'home' | 'record' | 'analysis' | 'collection' | 'settings';
 
 const TABS: { id: Tab; label: string; icon: typeof HomeIcon }[] = [
   { id: 'home', label: '首頁', icon: HomeIcon },
@@ -49,6 +51,16 @@ function AppContent() {
 
           <div className="flex items-center gap-3">
             <span className="text-sm text-slate-400 hidden sm:inline">{profile.displayName}</span>
+            <button
+              onClick={() => setTab('settings')}
+              title="設定"
+              className={cn(
+                'p-2 rounded-lg transition-colors',
+                tab === 'settings' ? 'text-white bg-white/10' : 'text-slate-400 hover:text-slate-100 hover:bg-white/5',
+              )}
+            >
+              <SettingsIcon className="w-4 h-4" />
+            </button>
             <button
               onClick={signOut}
               title="登出"
@@ -102,6 +114,10 @@ function AppContent() {
         {tab === 'collection' && (
           <Collection />
         )}
+
+        {tab === 'settings' && (
+          <Settings />
+        )}
       </main>
     </div>
   );
@@ -144,7 +160,15 @@ function DemoApp() {
   );
 }
 
+// /u/<username> is the public profile page. vercel.json rewrites it through
+// /api/u (which adds the link-preview tags) and back to this bundle. It renders
+// without AuthProvider: a visitor has no session and needs none.
+const PUBLIC_PROFILE_PATH = /^\/u\/([^/]+)\/?$/;
+
 export default function App() {
+  const publicMatch = window.location.pathname.match(PUBLIC_PROFILE_PATH);
+  if (publicMatch) return <PublicProfilePage username={decodeURIComponent(publicMatch[1])} />;
+
   if (IS_DEMO) return <DemoApp />;
 
   return (

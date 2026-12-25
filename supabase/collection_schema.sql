@@ -174,3 +174,8 @@ create index if not exists collection_price_history_date_idx
 alter table public.collection_price_history enable row level security;
 
 -- Policies live in auth_lockdown.sql — run that file after this one.
+
+-- ============================================================
+-- collection_items.is_public (the public profile page's per-card opt-out)
+-- and public.collection_profiles live in public_profile.sql.
+-- ============================================================

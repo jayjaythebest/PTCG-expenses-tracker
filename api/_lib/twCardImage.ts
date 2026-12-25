@@ -1,6 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireUser } from './_lib/auth.js';
-import { fetchWithTimeout } from '../src/lib/fetchTimeout.js';
+import { fetchWithTimeout } from '../../src/lib/fetchTimeout.js';
 
 // Resolves precise official Traditional-Chinese card / product artwork from the
 // official Pokémon TCG Asia site (asia.pokemon-card.com/tw). That site serves no
@@ -8,8 +7,8 @@ import { fetchWithTimeout } from '../src/lib/fetchTimeout.js';
 // same-origin proxy does the lookup server-side and returns just the image URL.
 // The images themselves hotlink freely, so the browser then loads them directly.
 //
-//   GET /api/tw-card-image?set=M5            → booster/product pack image
-//   GET /api/tw-card-image?set=M5&number=16  → the exact card (016/081) image
+//   GET /api/card-image?lang=zh-tw&set=M5            → booster/product pack image
+//   GET /api/card-image?lang=zh-tw&set=M5&number=16  → the exact card (016/081) image
 //
 // IMPORTANT — the image for card N is NOT the Nth item in the list. The list has
 // DUPLICATE entries per collector number (reprints/variants) and secret/SAR cards
@@ -145,16 +144,11 @@ function setCodeCandidates(raw: string): string[] {
   return [...new Set(out)].filter(Boolean);
 }
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (!(await requireUser(req, res))) return;
-
+// Auth and cache headers are set by api/card-image.ts before this runs.
+export async function handleTwCardImage(req: VercelRequest, res: VercelResponse) {
   const set = String(req.query.set ?? '').trim();
   const numberRaw = String(req.query.number ?? '').trim();
   const number = numberRaw ? Number(numberRaw.match(/\d+/)?.[0]) : NaN;
-
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  // Resolved image URLs are stable — cache hard at the edge and in the browser.
-  res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800');
 
   if (!set) {
     return res.status(400).json({ imageUrl: null, error: 'missing set' });

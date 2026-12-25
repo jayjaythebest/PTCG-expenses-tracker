@@ -1,6 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireUser } from './_lib/auth.js';
-import { fetchWithTimeout } from '../src/lib/fetchTimeout.js';
+import { fetchWithTimeout } from '../../src/lib/fetchTimeout.js';
 
 // Resolves precise official-style Japanese card artwork by set code + collector
 // number. Two complementary free sources, tried in order:
@@ -17,8 +16,8 @@ import { fetchWithTimeout } from '../src/lib/fetchTimeout.js';
 // directly — this same-origin proxy does the lookup server-side and returns just
 // the image URL. The image files themselves hotlink freely from an <img> tag.
 //
-//   GET /api/jp-card-image?set=M5&number=117  → { imageUrl, source }
-//   GET /api/jp-card-image?apparel=806644      → { imageUrl, source }
+//   GET /api/card-image?lang=ja&set=M5&number=117  → { imageUrl, source }
+//   GET /api/card-image?lang=ja&apparel=806644      → { imageUrl, source }
 //
 // The `apparel` form returns a SNKRDUNK product's own photo by its id — used for
 // Japanese sealed boxes, whose ids are curated in src/data/ptcg-boxes.ts. The TW
@@ -77,17 +76,12 @@ async function limitlessImage(set: string, num: number): Promise<string | null> 
   }
 }
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (!(await requireUser(req, res))) return;
-
+// Auth and cache headers are set by api/card-image.ts before this runs.
+export async function handleJpCardImage(req: VercelRequest, res: VercelResponse) {
   const set = String(req.query.set ?? '').trim();
   const numRaw = String(req.query.number ?? '').trim();
   // Accept messy input ("114/083") → collector number before the slash.
   const num = Number(numRaw.match(/(\d+)\s*\/\s*\d+/)?.[1] ?? numRaw.match(/\d+/)?.[0]);
-
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  // Resolved image URLs are stable enough — cache hard at the edge and browser.
-  res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800');
 
   const apparel = String(req.query.apparel ?? '').trim();
   if (apparel) {

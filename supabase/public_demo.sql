@@ -23,6 +23,9 @@
 --   notes           — free text; can name sellers, prices, people.
 --   grading_cert    — a slab's cert number ties back to a
 --                     submission record.
+--   current_value   — Jay's own estimate, the P&L baseline.
+-- Cards marked not-public (is_public = false, see
+-- public_profile.sql) are filtered out, same as on /u/<username>.
 -- They are selected as NULL rather than omitted so the view has
 -- the same shape as the table and the client's mapRow() is shared.
 --
@@ -65,7 +68,7 @@ select
   quantity,
   acquired_date,
   null::numeric     as purchase_price,
-  current_value,
+  null::numeric     as current_value,
   market_price,
   market_price_currency,
   market_price_source,
@@ -79,6 +82,7 @@ select
   created_at
 from public.collection_items
 where deleted_at is null
+  and is_public
   and coalesce(owner, 'jay') = 'jay';
 
 comment on view public.collection_public is

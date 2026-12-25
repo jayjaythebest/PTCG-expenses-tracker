@@ -577,6 +577,18 @@ function CollectionForm({
         />
       </div>
 
+      {/* Public profile visibility (/u/<username>). Notes and prices never go
+          public either way; this only decides whether the card is listed. */}
+      <label className="flex items-center gap-2 cursor-pointer select-none py-0.5">
+        <input
+          type="checkbox"
+          checked={form.isPublic}
+          onChange={e => set('isPublic', e.target.checked)}
+          className="w-4 h-4 rounded border-white/20 bg-white/5 text-poke-blue focus:ring-poke-accent"
+        />
+        <span className="text-sm font-bold text-slate-300">顯示在公開展示頁</span>
+      </label>
+
       <div className="flex gap-2 pt-1">
         <button
           type="submit"
