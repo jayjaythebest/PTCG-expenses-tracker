@@ -36,7 +36,6 @@ export function CardDetailModal({
   onReprice,
   pricing,
   priceMsg,
-  readOnly = false,
 }: {
   item: CollectionItem;
   estTwd: number | null;
@@ -50,10 +49,6 @@ export function CardDetailModal({
   onReprice: () => void;
   pricing: boolean;
   priceMsg: { ok: boolean; text: string } | null;
-  // The public read-only build drops the action bar entirely: every button in
-  // it either writes, or spends the scraping quota through an endpoint that
-  // answers 401 without a session.
-  readOnly?: boolean;
 }) {
   const graded = item.isGraded
     ? `${item.gradingCompany ? GRADING_LABELS[item.gradingCompany] : '鑑定'}${item.grade ? ` ${item.grade}` : ''}`
@@ -149,7 +144,7 @@ export function CardDetailModal({
             {isRawPriceOnSlab(item) && (
               <p className="mt-1 text-[11px] text-amber-400">
                 <span className="font-bold">{RAW_PRICE_ON_SLAB_LABEL}</span>
-                {!readOnly && '：近 90 天查不到同等級的成交。知道行情的話，可在「編輯資訊」填手動市價。'}
+                ：近 90 天查不到同等級的成交。知道行情的話，可在「編輯資訊」填手動市價。
               </p>
             )}
             {estTwd == null && (
@@ -180,7 +175,6 @@ export function CardDetailModal({
         {/* Actions. Sticky: artwork + details is taller than the sheet on a
             phone, and the whole point of opening a card is to act on it — the
             buttons must not sit below the fold. */}
-        {!readOnly && (
         <div className="sticky bottom-0 bg-surface border-t border-white/10 px-5 py-3 space-y-2">
             <button
               onClick={onReprice}
@@ -219,7 +213,6 @@ export function CardDetailModal({
               </button>
             </div>
         </div>
-        )}
       </motion.div>
     </div>
   );

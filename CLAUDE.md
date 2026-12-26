@@ -43,7 +43,6 @@ src/
     collectionValue.ts    # toTwd / estValue / P&L — the one place value math lives
     batchScan.ts          # batch-read clean-up: box IoU dedupe + reading order
     imageCrop.ts          # box_2d -> the crop of one card out of a group photo
-    demo.ts               # IS_DEMO / COLLECTION_SOURCE — the public read-only build
     usePublicProfile.ts   # collection_profiles settings (read/write, avatar upload)
     publicFilter.ts       # the public page's filter + search
     utils.ts              # clsx/tw-merge helpers, relativeTime
@@ -51,9 +50,8 @@ src/
 supabase/
   schema.sql              # DB schema — keep in sync with Supabase project
   auth_lockdown.sql       # RLS + storage policies + allowed_users list
-  public_demo.sql         # the ONE anon-readable view, for the demo build
+  public_demo.sql         # retired: drops the old anon-readable demo view
   public_profile.sql      # collection_profiles, collection_items.is_public, avatars bucket
-DEMO.md                   # how the public read-only demo is built + deployed
 .github/workflows/ci.yml  # lint + test + build on every push / PR
 ```
 
@@ -93,32 +91,12 @@ most stored art is webp, so every picture is re-encoded first).
 - `SUPABASE_SERVICE_ROLE_KEY` is a sensitive Vercel var: `vercel env pull` brings
   it down empty, so `api/u.ts` can't run against real data locally.
 
-### The public demo build
-> Being retired in favour of `/u/<username>`. Until then `collection_public`
-> also filters `is_public` and nulls `current_value`, so both public paths obey
-> the same rules.
-
-There is a second, read-only face of this app: `npm run build:demo`
-(`vite --mode demo`, which defines `VITE_DEMO`) builds a gallery-only version
-with no sign-in, deployed as a separate Vercel project off the `demo` branch so
-it can be linked from a CV. The switch lives in `vite.config.ts` rather than an
-env file on purpose — `.gitignore` excludes `.env*`, so an env file would never
-reach Vercel or CI and the flag would be off in the one build that needs it. **Read `DEMO.md` before touching anything
-it names.** The short version:
-
-- `src/lib/demo.ts` exports `IS_DEMO`. `App.tsx` returns `DemoApp` (Collection
-  only — the expense components are never mounted), and `Collection.tsx` /
-  `CardDetailModal.tsx` drop every write control plus the collection's absolute
-  total. Per-card market prices stay; they are scraped public market data, while
-  the sum is a personal asset figure on a page linked from a CV.
-- The demo reads `public.collection_public`, not `collection_items`. That view is
-  the single exception to the anon lockdown below, and it exists because RLS
-  filters rows but not columns — `purchase_price`, `notes` and `grading_cert`
-  come back null, and soft-deleted rows and other owners are filtered out.
-- Because the anon key ships in the production bundle too, that view is readable
-  by anyone who has loaded the live site. That is the accepted premise, not an
-  oversight — so what the view selects *is* the privacy boundary. Widening its
-  column list is a privacy decision, not a refactor.
+### The retired demo build
+A separate read-only Vercel project (`npm run build:demo`, `IS_DEMO`, the anon-readable
+`public.collection_public` view, `DEMO_PUBLIC_FX`) was removed on 2026-12-25 in favour of
+`/u/<username>`. Anon is now granted nothing anywhere. Don't bring back an anon-readable
+view or an `IS_DEMO`-style flag; a public surface goes through a server endpoint with a
+named-field whitelist, like `api/u.ts`.
 
 The cron endpoints (`api/weekly-summary.ts`, `api/snapshot-collection.ts`) use the service-role key, which bypasses RLS — tightening policies never breaks them. They authenticate with a `CRON_SECRET` bearer check, because Vercel Cron has no Supabase session.
 
@@ -161,9 +139,7 @@ npm run dev     # vite on :3000, host 0.0.0.0
 ## Do NOT
 - Do **not** reintroduce Firebase. The project was migrated off Firebase → Supabase and the last Firebase config files have been deleted.
 - Do **not** commit `.env` or any Supabase service-role key. Only the anon key goes in the client.
-- Do **not** write an RLS policy with `using (true)` or one granted `to public`/`to anon`. The anon key ships in the browser bundle, so such a policy hands the table to anyone who opens the site. Guard every policy with `to authenticated` + `public.is_allowed_user()`. The one deliberate exception is `public.collection_public` (`supabase/public_demo.sql`), a column-filtered view granted `select` to anon for the demo build — it is a **view, not a policy**, precisely so the columns can be dropped. Do not add a second one without the same treatment.
-- Do **not** "fix" the security advisor's *security definer view* warning on `collection_public` by turning `security_invoker` on. The view runs as its owner on purpose; with invoker rights anon reads zero rows and the demo goes blank.
-- Do **not** copy the `DEMO_PUBLIC_FX` escape in `api/fx.ts` into another endpoint. It is safe only because `/api/fx` returns a public exchange rate, spends no quota, and touches no user data.
+- Do **not** write an RLS policy with `using (true)` or one granted `to public`/`to anon`. The anon key ships in the browser bundle, so such a policy hands the table to anyone who opens the site. Guard every policy with `to authenticated` + `public.is_allowed_user()`. There is no exception: anything public is served by a server endpoint (`api/u.ts`) that picks named fields, never by an anon grant.
 - Do **not** bypass the 5MB upload cap without also updating the Supabase Storage bucket policy — silent failures will follow.
 - Do **not** call an `/api/` endpoint from the client with bare `fetch` — use `apiFetch` (`src/lib/apiFetch.ts`) so the Supabase JWT is attached, or the call comes back 401.
 - Do **not** assume an expense row has a photo. The "add photo later" feature means `photo_path` may be null at any time.

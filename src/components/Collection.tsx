@@ -15,7 +15,6 @@ import { useValueSnapshots } from '../lib/useValueSnapshots';
 import { fetchCardPrice, fetchFxJpyToTwd } from '../lib/pricing';
 import { findMergeCandidates, findDuplicateGroups, planMerge } from '../lib/mergeCandidates';
 import { ConfirmDialog } from './ConfirmDialog';
-import { IS_DEMO } from '../lib/demo';
 // The gallery used to be one 2.5k-line file. Everything imported below is a pure
 // move out of it: labels/catalog lookups in ./collection/constants, the
 // form <-> row translations in ./collection/formState, and one file per modal.
@@ -55,10 +54,7 @@ const SORT_LABELS: Record<SortKey, string> = {
   date: '入手日期',
 };
 
-// pnlOf() returns null throughout the public build, which would make 漲跌 a
-// sort that does nothing.
-const SORT_KEYS = (Object.keys(SORT_LABELS) as SortKey[])
-  .filter(k => !(IS_DEMO && k === 'pnl'));
+const SORT_KEYS = Object.keys(SORT_LABELS) as SortKey[];
 
 export function Collection() {
   const { items: allItems, deletedItems: allDeletedItems, loading, addItem, updateItem, deleteItem, restoreItem, purgeItem } = useCollection();
@@ -137,10 +133,8 @@ export function Collection() {
     () => itemChangesByHistory(items, pricePoints, fxRate, { days: 7 }),
     [items, pricePoints, fxRate],
   );
-  const pnlOf = (i: CollectionItem): { diff: number; pct: number } | null => {
-    if (IS_DEMO) return null;
-    return weekItemChanges?.byItem.get(i.id) ?? null;
-  };
+  const pnlOf = (i: CollectionItem): { diff: number; pct: number } | null =>
+    weekItemChanges?.byItem.get(i.id) ?? null;
   const changeDays = weekItemChanges?.days ?? 7;
 
   // Rows already in this tab that are the same product split across several
@@ -241,7 +235,6 @@ export function Collection() {
   const hasPrices = totalCurrentTwd > 0;
   // Headline figures for the public build, which shows neither total.
   const totalQuantity = items.reduce((s, i) => s + i.quantity, 0);
-  const pricedCount = items.filter(i => i.marketPrice != null).length;
 
   // The curated sealed-product id a box prices off — a Snkrdunk id (ja) or a
   // kapaipai listing (zh-tw) — or undefined when it can't be auto-priced.
@@ -333,7 +326,7 @@ export function Collection() {
   // render.
   const [autoPriced] = useState(() => new Set<string>());
   useEffect(() => {
-    if (IS_DEMO || loading) return;
+    if (loading) return;
     const todo = allItems.filter(i =>
       i.marketPrice == null && !i.marketPriceUpdatedAt && !autoPriced.has(i.id)
       && (i.itemType === 'single' || boxRefOf(i) != null));
@@ -625,7 +618,7 @@ export function Collection() {
     <div className="space-y-4">
       {/* Owner tabs — one shared account, several collectors. Always rendered,
           including for an empty tab, or there'd be no way back out of one. */}
-      {!IS_DEMO && COLLECTION_OWNERS.length > 1 && (
+      {COLLECTION_OWNERS.length > 1 && (
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
           {COLLECTION_OWNERS.map(o => {
             const active = o.id === owner;
@@ -666,24 +659,14 @@ export function Collection() {
           <div className="pointer-events-none absolute -top-16 -right-10 w-48 h-48 rounded-full bg-white/10 blur-2xl" />
 
           <div className="relative">
-            {/* The public build must not publish the collection's absolute
-                worth. One card's market price is scraped public market data;
-                the sum of them is a personal asset figure, and this page is
-                linked from a CV. The demo headline is how many cards are held
-                and how many are being priced — the price tracking is the part
-                worth showing. See supabase/public_demo.sql. */}
             <p className="text-xs font-bold uppercase tracking-wide text-white/70">
-              Portfolio · {IS_DEMO ? '收藏規模' : '收藏現估總值'}
+              Portfolio · 收藏現估總值
             </p>
             <div className="mt-1 flex items-end flex-wrap gap-x-3 gap-y-1">
               <span className="text-3xl sm:text-4xl font-black tracking-tight">
-                {IS_DEMO
-                  ? `${totalQuantity.toLocaleString()} 張`
-                  : `NT$${Math.round(totalCurrentTwd).toLocaleString()}`}
+                {`NT$${Math.round(totalCurrentTwd).toLocaleString()}`}
               </span>
-              {/* No change badge in the demo: it is a movement of the
-                  collection's absolute worth, which the demo doesn't publish. */}
-              {!IS_DEMO && weekChange && (
+              {weekChange && (
                 <span className={cn(
                   'inline-flex items-center gap-1 px-2 py-1 rounded-full text-sm font-black bg-white/15',
                   weekChange.diff >= 0 ? 'text-emerald-200' : 'text-red-200',
@@ -698,7 +681,7 @@ export function Collection() {
             </div>
 
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs font-bold text-white/70">
-              {!IS_DEMO && weekChange && (
+              {weekChange && (
                 <span>
                   近 {weekChange.days} 日
                   {weekChange.added > 0 && (
@@ -712,9 +695,6 @@ export function Collection() {
                 </span>
               )}
               <span>收藏件數 <span className="text-white/90">{totalQuantity}</span></span>
-              {IS_DEMO && (
-                <span>已追蹤市價 <span className="text-white/90">{pricedCount}</span> 張 · 每週更新</span>
-              )}
             </div>
           </div>
         </motion.div>
@@ -756,26 +736,22 @@ export function Collection() {
               </button>
             </div>
 
-            {!IS_DEMO && (
-              <button
-                onClick={() => { setEditingId(null); setShowBatch(true); }}
-                title="一張照片一次加入多張卡"
-                className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-bold bg-white/5 border border-white/10 text-slate-400 hover:text-poke-accent hover:border-poke-accent transition-colors"
-              >
-                <ScanLine className="w-4 h-4" />
-                批次掃描
-              </button>
-            )}
+            <button
+              onClick={() => { setEditingId(null); setShowBatch(true); }}
+              title="一張照片一次加入多張卡"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-bold bg-white/5 border border-white/10 text-slate-400 hover:text-poke-accent hover:border-poke-accent transition-colors"
+            >
+              <ScanLine className="w-4 h-4" />
+              批次掃描
+            </button>
 
-            {!IS_DEMO && (
-              <button
-                onClick={() => { setEditingId(null); setShowAddForm(true); }}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-bold bg-poke-blue text-white hover:bg-poke-dark-blue transition-colors"
-              >
-                <Plus className="w-4 h-4" />
-                新增
-              </button>
-            )}
+            <button
+              onClick={() => { setEditingId(null); setShowAddForm(true); }}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-bold bg-poke-blue text-white hover:bg-poke-dark-blue transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              新增
+            </button>
           </div>
 
           {/* Row 2: type chips + edition chips */}
@@ -940,7 +916,7 @@ export function Collection() {
           shows one product at two prices and the totals double-count nothing but
           look wrong. Offer the fix rather than merging behind the user's back —
           keeping two purchases apart is a legitimate thing to want. */}
-      {!IS_DEMO && dupGroups.length > 0 && (
+      {dupGroups.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs">
           <Layers className="w-4 h-4 text-amber-300 shrink-0" />
           <span className="font-bold text-amber-300">
@@ -979,7 +955,7 @@ export function Collection() {
         <div className="text-center p-12 bg-surface rounded-2xl border-2 border-dashed border-white/10">
           <p className="text-slate-400 text-sm">
             {items.length === 0
-              ? (IS_DEMO ? '尚無收藏紀錄' : '這裡還沒有收藏紀錄，點下面的「新增」開始記錄吧！')
+              ? '這裡還沒有收藏紀錄，點下面的「新增」開始記錄吧！'
               : filtersActive
                 ? '找不到符合條件的收藏'
                 : '尚無收藏紀錄'}
@@ -987,7 +963,7 @@ export function Collection() {
           {/* The toolbar (and with it the only other 新增 button) is hidden when
               the tab has no cards — so without this one, a brand-new owner's tab
               would be a dead end with no way to add the first card. */}
-          {!IS_DEMO && items.length === 0 && (
+          {items.length === 0 && (
             <button
               onClick={() => { setEditingId(null); setShowAddForm(true); }}
               className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-bold bg-poke-blue text-white hover:bg-poke-dark-blue transition-colors"
@@ -1044,7 +1020,7 @@ export function Collection() {
                         {item.gradingCompany ? GRADING_LABELS[item.gradingCompany] : '鑑定'}{item.grade ? ` ${item.grade}` : ''}
                       </span>
                     )}
-                    {!IS_DEMO && item.isPublic === false && (
+                    {item.isPublic === false && (
                       <span title="不顯示在公開展示頁" className="inline-flex items-center text-slate-200 bg-slate-800/80 px-1.5 py-0.5 rounded-full">
                         <EyeOff className="w-3 h-3" />
                       </span>
@@ -1059,24 +1035,22 @@ export function Collection() {
                   )}
 
                   {/* Actions (always visible so they work on touch/mobile too) */}
-                  {!IS_DEMO && (
-                    <div className="absolute top-1.5 right-1.5 z-[2] flex gap-1">
-                      <button
-                        onClick={() => { setEditingId(item.id); setShowAddForm(false); }}
-                        className="p-1.5 rounded-lg bg-black/40 backdrop-blur text-slate-200 hover:text-poke-accent shadow-sm transition-colors"
-                        title="編輯"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => askDelete(item)}
-                        className="p-1.5 rounded-lg bg-black/40 backdrop-blur text-slate-200 hover:text-red-400 shadow-sm transition-colors"
-                        title="刪除"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
+                  <div className="absolute top-1.5 right-1.5 z-[2] flex gap-1">
+                    <button
+                      onClick={() => { setEditingId(item.id); setShowAddForm(false); }}
+                      className="p-1.5 rounded-lg bg-black/40 backdrop-blur text-slate-200 hover:text-poke-accent shadow-sm transition-colors"
+                      title="編輯"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => askDelete(item)}
+                      className="p-1.5 rounded-lg bg-black/40 backdrop-blur text-slate-200 hover:text-red-400 shadow-sm transition-colors"
+                      title="刪除"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 {/* Info */}
@@ -1280,7 +1254,6 @@ export function Collection() {
             diff={pnlOf(detailItem)?.diff ?? null}
             diffPct={pnlOf(detailItem)?.pct ?? null}
             changeDays={changeDays}
-            readOnly={IS_DEMO}
             pricing={pricingId === detailItem.id}
             priceMsg={priceMsg}
             onReprice={() => handleRepriceOne(detailItem)}
